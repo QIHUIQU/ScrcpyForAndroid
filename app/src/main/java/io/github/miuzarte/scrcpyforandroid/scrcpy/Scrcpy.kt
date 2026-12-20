@@ -435,6 +435,7 @@ class Scrcpy(
         repeat: Int = 0,
         metaState: Int = 0,
         notifyBlackout: Boolean = true,
+        precondition: (() -> Boolean)? = null,
     ): Boolean = withContext(Dispatchers.IO) {
         if (notifyBlackout) PaymentBlackoutCoordinator.onControlOp()
         session.injectKeycode(
@@ -442,6 +443,7 @@ class Scrcpy(
             keycode = keycode,
             repeat = repeat,
             metaState = metaState,
+            precondition = precondition,
         )
     }
 
@@ -1510,7 +1512,9 @@ class Scrcpy(
             keycode: Int,
             repeat: Int = 0,
             metaState: Int = 0,
+            precondition: (() -> Boolean)? = null,
         ): Boolean = mutex.withLock {
+            if (precondition?.invoke() == false) return@withLock false
             withControlWriter("injectKeycode") { injectKeycode(action, keycode, repeat, metaState) }
         }
 

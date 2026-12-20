@@ -23,6 +23,7 @@ import androidx.compose.ui.input.pointer.pointerInteropFilter
 import androidx.compose.ui.layout.boundsInWindow
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
@@ -49,6 +50,7 @@ import io.github.miuzarte.scrcpyforandroid.scrcpy.TransferOptions
 import io.github.miuzarte.scrcpyforandroid.services.AppRuntime
 import io.github.miuzarte.scrcpyforandroid.services.LocalInputService
 import io.github.miuzarte.scrcpyforandroid.services.LocalSnackbarController
+import io.github.miuzarte.scrcpyforandroid.services.display.AdbDisplayResolution
 import io.github.miuzarte.scrcpyforandroid.storage.AppSettings
 import io.github.miuzarte.scrcpyforandroid.storage.Settings
 import io.github.miuzarte.scrcpyforandroid.storage.Storage.appSettings
@@ -250,6 +252,7 @@ fun FullscreenControlScreen(
     var showAllAppsSheet by rememberSaveable { mutableStateOf(false) }
     var imeRequestToken by rememberSaveable { mutableIntStateOf(0) }
     var filterPanelVisible by rememberSaveable { mutableStateOf(false) }
+    var viewOnly by rememberSaveable { mutableStateOf(false) }
     var screenScalePanelVisible by rememberSaveable { mutableStateOf(false) }
 
     // Round14: EasyControl's 2s dismissal, reset after interaction for our slider panels.
@@ -415,6 +418,23 @@ fun FullscreenControlScreen(
                 vdResolutionPanelVisible = !vdResolutionPanelVisible
             }
 
+            override fun handleResolution() {
+                taskScope.launch {
+                    runCatching {
+                        io.github.miuzarte.scrcpyforandroid.services.display.AdbDisplayResolutionController.cyclePreset()
+                    }.onSuccess { preset ->
+                        val label = AdbDisplayResolution.Preset.entries
+                            .firstOrNull { it.name == preset }
+                            ?.let { p -> p.size?.toString() ?: "原机" }
+                            ?: preset
+                        AppRuntime.snackbar(R.string.fullscreen_resolution_switched, label)
+                    }.onFailure { error ->
+                        Log.w("FullscreenControlPage", "resolution cycle failed", error)
+                        AppRuntime.snackbar(R.string.fullscreen_resolution_failed)
+                    }
+                }
+            }
+
             override fun handleAppTransfer() {
                 if (NativeCoreFacade.isAppTransferSession()) {
                     AppRuntime.snackbar(R.string.fullscreen_transfer_to_mirror_reconnecting)
@@ -563,6 +583,8 @@ fun FullscreenControlScreen(
                 imeRequestToken = imeRequestToken,
                 enableBackHandler = false,
                 stretchFill = asBundle.stretchFill,
+                viewportMode = io.github.miuzarte.scrcpyforandroid.scrcpy.ViewportMode
+                    .fromStored(asBundle.viewportMode),
                 onImeCommitText = ::commitImeText,
                 onInjectTouch = { action, pointerId, x, y, pressure, actionButton, buttons ->
                     withContext(Dispatchers.IO) {
@@ -584,7 +606,7 @@ fun FullscreenControlScreen(
                 },
             )
 
-            if (showFullscreenVirtualButtons) {
+            if (!viewOnly && showFullscreenVirtualButtons) {
                 bar.Fullscreen(
                     modifier = Modifier.align(
                         when (fullscreenVirtualButtonDock) {
@@ -602,11 +624,20 @@ fun FullscreenControlScreen(
                 )
             }
 
-            if (asBundle.showFullscreenFloatingButton) {
+            if (!viewOnly && asBundle.showFullscreenFloatingButton) {
                 ballBar.FloatingBall(
                     modifier = Modifier.fillMaxSize(),
                     onAction = ::handleButtonAction,
                     passwordChildren = passwordPickerEntries,
+                )
+            }
+
+            // 只看画面是瞬态状态：保留一个小的恢复入口，避免把用户锁在无控制层的画面。
+            if (viewOnly) {
+                TextButton(
+                    text = stringResource(R.string.fullscreen_show_controls),
+                    onClick = { viewOnly = false },
+                    modifier = Modifier.align(Alignment.TopEnd),
                 )
             }
 
@@ -664,9 +695,10 @@ fun FullscreenControlScreen(
                 },
             )
 
-            if (filterPanelVisible) {
+            if (!viewOnly && filterPanelVisible) {
                 val filter = asBundle.displayFilter
-                fun applyFilter(next: DisplayFilterSettings) {
+                fun applyFilter(transform: (DisplayFilterSettings) -> DisplayFilterSettings) {
+                    val next = transform(asBundle.displayFilter)
                     asBundle = asBundle.withDisplayFilter(next)
                     NativeCoreFacade.setDisplayFilter(next)
                 }
@@ -684,6 +716,33 @@ fun FullscreenControlScreen(
                         color = Color.White,
                         fontSize = 14.sp,
                     )
+                    io.github.miuzarte.scrcpyforandroid.scrcpy.ViewportMode.entries.chunked(2).forEach { modes ->
+                        Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                            modes.forEach { mode ->
+                                TextButton(
+                                    text = stringResource(
+                                        when (mode) {
+                                            io.github.miuzarte.scrcpyforandroid.scrcpy.ViewportMode.FIT -> R.string.viewport_mode_fit
+                                            io.github.miuzarte.scrcpyforandroid.scrcpy.ViewportMode.EXPAND -> R.string.viewport_mode_expand
+                                            io.github.miuzarte.scrcpyforandroid.scrcpy.ViewportMode.CROP -> R.string.viewport_mode_crop
+                                            io.github.miuzarte.scrcpyforandroid.scrcpy.ViewportMode.PIXEL -> R.string.viewport_mode_pixel
+                                        },
+                                    ),
+                                    onClick = {
+                                        panelInteraction++
+                                        asBundle = asBundle.copy(viewportMode = mode.id)
+                                    },
+                                )
+                            }
+                        }
+                    }
+                    TextButton(
+                        text = stringResource(R.string.fullscreen_view_only),
+                        onClick = {
+                            viewOnly = true
+                            filterPanelVisible = false
+                        },
+                    )
                     // 模式: 两行四键, 沿用虚拟屏幕分辨率面板的紧凑布局; 选中项带 ✓
                     DisplayFilterMode.entries.chunked(2).forEach { rowModes ->
                         Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -693,7 +752,7 @@ fun FullscreenControlScreen(
                                         if (mode == filter.mode) " ✓" else "",
                                     onClick = {
                                         panelInteraction++
-                                        applyFilter(filter.copy(enabled = true, mode = mode))
+                                        applyFilter { it.copy(enabled = true, mode = mode) }
                                     },
                                 )
                             }
@@ -709,15 +768,15 @@ fun FullscreenControlScreen(
                         value = filter.contrast.toFloat(),
                         onValueChange = { raw ->
                             panelInteraction++
-                            applyFilter(
-                                filter.copy(
+                            applyFilter { current ->
+                                current.copy(
                                     enabled = true,
                                     contrast = raw.roundToInt().coerceIn(
                                         DisplayFilterSettings.MIN_CONTRAST,
                                         DisplayFilterSettings.MAX_CONTRAST,
                                     ),
-                                ),
-                            )
+                                )
+                            }
                         },
                         valueRange = DisplayFilterSettings.MIN_CONTRAST.toFloat()..
                             DisplayFilterSettings.MAX_CONTRAST.toFloat(),
@@ -734,15 +793,15 @@ fun FullscreenControlScreen(
                         value = filter.threshold.toFloat(),
                         onValueChange = { raw ->
                             panelInteraction++
-                            applyFilter(
-                                filter.copy(
+                            applyFilter { current ->
+                                current.copy(
                                     enabled = true,
                                     threshold = raw.roundToInt().coerceIn(
                                         DisplayFilterSettings.MIN_THRESHOLD,
                                         DisplayFilterSettings.MAX_THRESHOLD,
                                     ),
-                                ),
-                            )
+                                )
+                            }
                         },
                         valueRange = DisplayFilterSettings.MIN_THRESHOLD.toFloat()..
                             DisplayFilterSettings.MAX_THRESHOLD.toFloat(),
@@ -755,7 +814,7 @@ fun FullscreenControlScreen(
                                 if (filter.enabled) " ✓" else "",
                             onClick = {
                                 panelInteraction++
-                                applyFilter(filter.copy(enabled = !filter.enabled))
+                                applyFilter { it.copy(enabled = !it.enabled) }
                             },
                         )
                         TextButton(
@@ -763,7 +822,7 @@ fun FullscreenControlScreen(
                                 if (filter.invert) " ✓" else "",
                             onClick = {
                                 panelInteraction++
-                                applyFilter(filter.copy(enabled = true, invert = !filter.invert))
+                                applyFilter { it.copy(enabled = true, invert = !it.invert) }
                             },
                         )
                     }
@@ -771,13 +830,13 @@ fun FullscreenControlScreen(
                         text = stringResource(R.string.pref_title_filter_reset),
                         onClick = {
                             panelInteraction++
-                            applyFilter(DisplayFilterSettings())
+                            applyFilter { DisplayFilterSettings() }
                         },
                     )
                 }
             }
 
-            if (screenScalePanelVisible) {
+            if (!viewOnly && screenScalePanelVisible) {
                 Column(
                     modifier = Modifier
                         .then(panelTouchObserver)
@@ -828,7 +887,7 @@ fun FullscreenControlScreen(
                 }
             }
 
-            if (vdResolutionPanelVisible) {
+            if (!viewOnly && vdResolutionPanelVisible) {
                 Column(
                     modifier = Modifier
                         .align(Alignment.BottomCenter)
@@ -1017,6 +1076,8 @@ fun FullscreenControlPage(
     enableBackHandler: Boolean = true,
     interactive: Boolean = true,
     stretchFill: Boolean = false,
+    viewportMode: io.github.miuzarte.scrcpyforandroid.scrcpy.ViewportMode =
+        io.github.miuzarte.scrcpyforandroid.scrcpy.ViewportMode.FIT,
     onImeCommitText: suspend (String) -> Unit,
     onInjectTouch: suspend (
         action: Int,
@@ -1045,12 +1106,12 @@ fun FullscreenControlPage(
     var activeTouchDebug by remember { mutableStateOf("") }
     var gamepadDebug by remember { mutableStateOf("") }
 
-    val touchEventHandler = remember(session, touchAreaSize, stretchFill) {
+    val touchEventHandler = remember(session, touchAreaSize, stretchFill, viewportMode) {
         TouchEventHandler(
             coroutineScope = coroutineScope,
             session = session,
             touchAreaSize = touchAreaSize,
-            stretchFill = stretchFill,
+            viewportMode = viewportMode,
             activePointerIds = activePointerIds,
             activePointerPositions = activePointerPositions,
             activePointerDevicePositions = activePointerDevicePositions,
@@ -1106,6 +1167,7 @@ fun FullscreenControlPage(
         modifier = Modifier
             .fillMaxSize()
             .background(Color.Black)
+            .clipToBounds()
             .then(
                 if (interactive)
                     Modifier.pointerInteropFilter { event ->
@@ -1128,22 +1190,16 @@ fun FullscreenControlPage(
         val sessionAspect =
             if (session.height == 0) 16f / 9f
             else session.width.toFloat() / session.height.toFloat()
-
+        val density = androidx.compose.ui.platform.LocalDensity.current
+        val pixelBounds = io.github.miuzarte.scrcpyforandroid.scrcpy.ViewportFit.contentBounds(
+            constraints.maxWidth.toFloat(), constraints.maxHeight.toFloat(), sessionAspect,
+            viewportMode, session.width, session.height,
+        )
         Box(
             modifier = Modifier
                 .align(Alignment.Center)
-                .then(
-                    if (stretchFill)
-                        Modifier.fillMaxSize()
-                    else if (sessionAspect > (maxWidth.value / maxHeight.value))
-                        Modifier
-                            .fillMaxWidth()
-                            .aspectRatio(sessionAspect)
-                    else
-                        Modifier
-                            .fillMaxHeight()
-                            .aspectRatio(sessionAspect),
-                ),
+                .requiredWidth(with(density) { pixelBounds.width.toDp() })
+                .requiredHeight(with(density) { pixelBounds.height.toDp() }),
         ) {
             ScrcpyVideoSurface(
                 modifier = Modifier

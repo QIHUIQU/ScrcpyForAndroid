@@ -25,6 +25,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.focus.FocusDirection
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
@@ -228,6 +229,9 @@ internal fun PreviewCard(
     sessionInfo: Scrcpy.Session.SessionInfo?,
     previewHeightDp: Int,
     stretchFill: Boolean = false,
+    viewportMode: io.github.miuzarte.scrcpyforandroid.scrcpy.ViewportMode =
+        if (stretchFill) io.github.miuzarte.scrcpyforandroid.scrcpy.ViewportMode.EXPAND
+        else io.github.miuzarte.scrcpyforandroid.scrcpy.ViewportMode.FIT,
     onOpenFullscreen: () -> Unit,
     directControlEnabled: Boolean = false,
     onInjectTouch: (suspend (
@@ -284,6 +288,7 @@ internal fun PreviewCard(
         sessionInfo,
         touchAreaSize,
         stretchFill,
+        viewportMode,
         onInjectTouch,
         onBackOrScreenOn,
     ) {
@@ -294,6 +299,7 @@ internal fun PreviewCard(
             session = sessionInfo,
             touchAreaSize = touchAreaSize,
             stretchFill = stretchFill,
+            viewportMode = viewportMode,
             activePointerIds = activePointerIds,
             activePointerPositions = activePointerPositions,
             activePointerDevicePositions = activePointerDevicePositions,
@@ -355,6 +361,7 @@ internal fun PreviewCard(
             modifier = Modifier
                 .fillMaxWidth()
                 .height(previewHeightDp.coerceAtLeast(120).dp)
+                .clipToBounds()
                 .then(
                     if (directControlEnabled && touchEventHandler != null) {
                         Modifier.pointerInteropFilter { event ->
@@ -384,23 +391,16 @@ internal fun PreviewCard(
                         16f / 9f
                     else sessionInfo.width.toFloat() / sessionInfo.height.toFloat()
 
-                val containerAspect = maxWidth.value / maxHeight.value
-                val fittedModifier = if (stretchFill) {
-                    Modifier.fillMaxSize()
-                } else if (sessionAspect > containerAspect) {
-                    Modifier
-                        .fillMaxWidth()
-                        .aspectRatio(sessionAspect)
-                } else {
-                    Modifier
-                        .fillMaxHeight()
-                        .aspectRatio(sessionAspect)
-                }
-
+                val density = androidx.compose.ui.platform.LocalDensity.current
+                val fittedBounds = io.github.miuzarte.scrcpyforandroid.scrcpy.ViewportFit.contentBounds(
+                    constraints.maxWidth.toFloat(), constraints.maxHeight.toFloat(),
+                    sessionAspect, viewportMode, sessionInfo?.width ?: 0, sessionInfo?.height ?: 0,
+                )
                 Box(
                     modifier = Modifier
                         .align(Alignment.Center)
-                        .then(fittedModifier),
+                        .requiredWidth(with(density) { fittedBounds.width.toDp() })
+                        .requiredHeight(with(density) { fittedBounds.height.toDp() }),
                 ) {
                     // 被覆盖/后台时移除视频面（见 previewSurfaceActive 注释），避免次级表面残留
                     if (previewSurfaceActive) {

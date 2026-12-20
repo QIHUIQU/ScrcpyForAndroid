@@ -223,6 +223,14 @@ enum class VirtualButtonAction(
         behavior = VirtualButtonBehavior.HOST_ACTION,
         fullscreenOnly = true,
     ),
+    RESOLUTION(
+        id = "resolution",
+        titleResId = R.string.vb_resolution,
+        icon = Icons.Rounded.AspectRatio,
+        keycode = null,
+        behavior = VirtualButtonBehavior.HOST_ACTION,
+        fullscreenOnly = true,
+    ),
     EXIT_FULLSCREEN(
         id = "exit_fullscreen",
         titleResId = R.string.vb_exit_fullscreen,
@@ -276,6 +284,9 @@ interface VirtualButtonHost {
 
     // 打开/关闭虚拟屏幕分辨率快捷面板（应用流转用；手动摸索合适分辨率）
     fun handleVdResolution() = Unit
+
+    // 一键循环被控端整机分辨率预设（B4）
+    fun handleResolution() = Unit
 }
 
 object VirtualButtonActions {
@@ -394,6 +405,7 @@ object VirtualButtonActions {
                 VirtualButtonAction.SCREEN_SCALE -> host.handleScreenScale()
                 VirtualButtonAction.APP_TRANSFER -> host.handleAppTransfer()
                 VirtualButtonAction.VD_RESOLUTION -> host.handleVdResolution()
+                VirtualButtonAction.RESOLUTION -> host.handleResolution()
                 // 该动作标了 HOST_ACTION 却没有分发目标: 属于接错线, 直接暴露而不是静默吞掉
                 else -> error("unhandled host action: ${action.id}")
             }

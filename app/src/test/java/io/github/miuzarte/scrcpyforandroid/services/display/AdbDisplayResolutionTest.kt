@@ -90,6 +90,24 @@ class AdbDisplayResolutionTest {
     }
 
     @Test
+    fun alreadyEffectivePresetCanBeAdopted() {
+        val physicalTarget = SizeState(Size(1280, 800), null)
+        val adopted = AdbDisplayResolution.adoptEffective(physicalTarget, Preset.P1280X800)!!
+        assertEquals(Phase.APPLIED, adopted.phase)
+        assertEquals(Preset.P1280X800, adopted.preset)
+        assertEquals(physicalTarget, adopted.baseline)
+
+        assertNotNull(
+            AdbDisplayResolution.adoptEffective(
+                SizeState(Size(1080, 2400), Size(1920, 1200)),
+                Preset.P1920X1200,
+            ),
+        )
+        assertNull(AdbDisplayResolution.adoptEffective(physicalTarget, Preset.P1600X1000))
+        assertNull(AdbDisplayResolution.adoptEffective(physicalTarget, Preset.NATIVE))
+    }
+
+    @Test
     fun restoreCommandHonorsBaseline() {
         val noOverride = AdbDisplayResolution.arm(SizeState(Size(1080, 2400), null), Preset.P1280X800)!!
         assertEquals("wm size reset", AdbDisplayResolution.restoreCommand(noOverride))

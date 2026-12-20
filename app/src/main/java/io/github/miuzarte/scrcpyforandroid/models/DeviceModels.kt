@@ -251,7 +251,8 @@ class DeviceShortcuts(val devices: List<DeviceShortcut>): List<DeviceShortcut> b
             val parsed = ConnectionTarget.unmarshalFrom(addr)
             if (parsed != null &&
                 parsed.host == host &&
-                parsed.connectionType == DeviceConnectionType.LAN
+                parsed.connectionType == DeviceConnectionType.LAN &&
+                !ConnectionTarget.isGatewayAlias(addr)
             ) {
                 ConnectionTarget(host = host, port = port).toString()
             } else {
@@ -407,6 +408,16 @@ data class ConnectionTarget(
 
         /** `gateway` / `netAddress` 地址别名（忽略大小写）。 */
         fun isGatewayAlias(host: String): Boolean = host.trim().lowercase() in GATEWAY_ALIASES
+
+        /**
+         * 保存设备地址时保留用户输入的别名串（gateway:5555），避免把 DHCP 网关固化成静态 IP；
+         * 普通 host:port 仍保存规范化后的 target。
+         */
+        fun storageAddress(input: String, target: ConnectionTarget): String {
+            val trimmed = input.trim()
+            val host = trimmed.trimStart('[').substringBefore(']').substringBefore(':')
+            return if (isGatewayAlias(host)) trimmed else target.toString()
+        }
 
         /**
          * 解析 USB 连接目标

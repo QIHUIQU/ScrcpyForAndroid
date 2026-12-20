@@ -7,6 +7,7 @@ import android.media.AudioFormat
 import android.media.AudioRecord
 import android.media.MediaRecorder
 import android.media.audiofx.AcousticEchoCanceler
+import android.os.Build
 import android.util.Log
 import io.github.miuzarte.scrcpyforandroid.nativecore.AdbSocketStream
 import io.github.miuzarte.scrcpyforandroid.nativecore.NativeAdbService
@@ -51,9 +52,14 @@ class MicInjectorClient(private val context: Context) {
     private var audioRecord: AudioRecord? = null
     private var aec: AcousticEchoCanceler? = null
     private var remoteJarPath: String? = null
+    private var token: String? = null
 
     suspend fun start(): Boolean = mutex.withLock {
         if (running) return@withLock true
+        if (Build.VERSION.SDK_INT < 33) {
+            Log.w(TAG, "start(): AudioPolicy injector requires Android 13+ (API 33)")
+            return@withLock false
+        }
         if (context.checkSelfPermission(Manifest.permission.RECORD_AUDIO) !=
             PackageManager.PERMISSION_GRANTED
         ) {
@@ -62,7 +68,9 @@ class MicInjectorClient(private val context: Context) {
         }
         try {
             val token = randomToken()
-            val socketName = "scrcpy_mic_$token"
+            this.token = token
+            // Socket name and auth token are independent: /proc/net/unix exposes the name.
+            val socketName = "scrcpy_mic_" + randomToken().take(16)
             val remoteJar = "/data/local/tmp/scrcpy-mic-$token.jar"
             remoteJarPath = remoteJar
 
@@ -85,7 +93,14 @@ class MicInjectorClient(private val context: Context) {
             val out = DataOutputStream(stream.outputStream)
             out.write(token.toByteArray(Charsets.US_ASCII))
             out.flush()
+            val ready = stream.inputStream.read()
+            if (ready != 1) {
+                throw IllegalStateException("mic helper rejected/ready failed: $ready")
+            }
 
+            if (!MicCaptureService.start(context)) {
+                throw IllegalStateException("microphone foreground service unavailable")
+            }
             val record = createRecord() ?: throw IllegalStateException("AudioRecord unavailable")
             audioRecord = record
             record.startRecording()
@@ -113,6 +128,7 @@ class MicInjectorClient(private val context: Context) {
 
     private suspend fun cleanup() {
         running = false
+        MicCaptureService.stop(context)
         runCatching { socketStream?.close() }
         socketStream = null
         runCatching { audioRecord?.stop() }
@@ -126,6 +142,11 @@ class MicInjectorClient(private val context: Context) {
         helperStream = null
         helperLogJob?.cancel()
         helperLogJob = null
+        token?.let { value ->
+            // The helper may be blocked in a write; closing the stream is not always enough.
+            runCatching { NativeAdbService.shell("pkill -f '[s]crcpy-mic-$value.jar' || true") }
+        }
+        token = null
         remoteJarPath?.let { path ->
             remoteJarPath = null
             runCatching { NativeAdbService.shell("rm -f $path") }
@@ -180,8 +201,7 @@ class MicInjectorClient(private val context: Context) {
                 while (offset < chunk.size && running) {
                     val read = record.read(chunk, offset, chunk.size - offset)
                     if (read < 0) {
-                        Log.w(TAG, "capture read failed: $read")
-                        return
+                        throw IllegalStateException("capture read failed: $read")
                     }
                     if (read == 0) {
                         delay(5L)
@@ -197,6 +217,17 @@ class MicInjectorClient(private val context: Context) {
             throw e
         } catch (e: Exception) {
             Log.w(TAG, "capture loop stopped", e)
+            if (running) {
+                running = false
+                scope.launch {
+                    mutex.withLock {
+                        if (socketStream != null || helperStream != null || audioRecord != null) {
+                            Log.i(TAG, "capture loop failed -> cleaning up mic injection")
+                            cleanup()
+                        }
+                    }
+                }
+            }
         }
     }
 

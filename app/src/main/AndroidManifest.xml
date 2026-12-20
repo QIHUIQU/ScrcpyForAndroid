@@ -7,9 +7,11 @@
 
     <uses-permission android:name="android.permission.INTERNET" />
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
+    <uses-permission android:name="android.permission.ACCESS_WIFI_STATE" />
     <uses-permission android:name="android.permission.WAKE_LOCK" />
     <!-- P0: 平板麦克风注入（本机 AudioRecord 采集），运行时申请 -->
     <uses-permission android:name="android.permission.RECORD_AUDIO" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MICROPHONE" />
     <uses-permission android:name="android.permission.CHANGE_WIFI_MULTICAST_STATE" />
     <uses-permission android:name="android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
@@ -97,6 +99,12 @@
             android:name=".services.keepalive.KeepAliveJobService"
             android:exported="false"
             android:permission="android.permission.BIND_JOB_SERVICE" />
+
+        <!-- P0: 麦克风注入期间的前台采集服务（锁屏/后台不被系统静音） -->
+        <service
+            android:name=".mic.MicCaptureService"
+            android:exported="false"
+            android:foregroundServiceType="microphone" />
 
         <!--
           崩溃后自动拉起回远控 (用户本轮指定): 无障碍服务 + 看门狗运行在独立 `:a11y` 进程。

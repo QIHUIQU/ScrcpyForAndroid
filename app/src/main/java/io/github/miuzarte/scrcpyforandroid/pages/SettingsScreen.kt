@@ -556,16 +556,68 @@ fun SettingsPage(
                         )
                     },
                 )
-                SwitchPreference(
-                    title = stringResource(R.string.pref_title_stretch_fill),
-                    summary = stringResource(R.string.pref_summary_stretch_fill),
-                    checked = asBundle.stretchFill,
-                    onCheckedChange = {
-                        asBundle = asBundle.copy(
-                            stretchFill = it,
-                        )
-                    },
+                OverlayDropdownPreference(
+                    title = stringResource(R.string.pref_title_viewport_mode),
+                    summary = stringResource(
+                        when (io.github.miuzarte.scrcpyforandroid.scrcpy.ViewportMode.fromStored(asBundle.viewportMode)) {
+                            io.github.miuzarte.scrcpyforandroid.scrcpy.ViewportMode.FIT -> R.string.viewport_mode_fit
+                            io.github.miuzarte.scrcpyforandroid.scrcpy.ViewportMode.EXPAND -> R.string.viewport_mode_expand
+                            io.github.miuzarte.scrcpyforandroid.scrcpy.ViewportMode.CROP -> R.string.viewport_mode_crop
+                            io.github.miuzarte.scrcpyforandroid.scrcpy.ViewportMode.PIXEL -> R.string.viewport_mode_pixel
+                        },
+                    ),
+                    entries = listOf(
+                        DropdownEntry(
+                            items = io.github.miuzarte.scrcpyforandroid.scrcpy.ViewportMode.entries.map { mode ->
+                                DropdownItem(
+                                    text = stringResource(
+                                        when (mode) {
+                                            io.github.miuzarte.scrcpyforandroid.scrcpy.ViewportMode.FIT -> R.string.viewport_mode_fit
+                                            io.github.miuzarte.scrcpyforandroid.scrcpy.ViewportMode.EXPAND -> R.string.viewport_mode_expand
+                                            io.github.miuzarte.scrcpyforandroid.scrcpy.ViewportMode.CROP -> R.string.viewport_mode_crop
+                                            io.github.miuzarte.scrcpyforandroid.scrcpy.ViewportMode.PIXEL -> R.string.viewport_mode_pixel
+                                        },
+                                    ),
+                                    selected = mode.id == asBundle.viewportMode,
+                                    onClick = { asBundle = asBundle.copy(viewportMode = mode.id) },
+                                )
+                            },
+                        ),
+                    ),
                 )
+                SwitchPreference(
+                    title = stringResource(R.string.pref_title_auto_resolution),
+                    summary = stringResource(R.string.pref_summary_auto_resolution),
+                    checked = asBundle.autoDisplayResolution,
+                    onCheckedChange = { asBundle = asBundle.copy(autoDisplayResolution = it) },
+                )
+                AnimatedVisibility(asBundle.autoDisplayResolution) {
+                    OverlayDropdownPreference(
+                        title = stringResource(R.string.pref_title_resolution_preset),
+                        summary = run {
+                            val preset = io.github.miuzarte.scrcpyforandroid.services.display.AdbDisplayResolution.Preset
+                                .entries.firstOrNull { it.name == asBundle.autoDisplayResolutionPreset }
+                            preset?.size?.toString() ?: stringResource(R.string.resolution_preset_native)
+                        },
+                        entries = listOf(
+                            DropdownEntry(
+                                items = io.github.miuzarte.scrcpyforandroid.services.display.AdbDisplayResolution.Preset
+                                    .entries.map { preset ->
+                                        DropdownItem(
+                                            text = preset.size?.toString()
+                                                ?: stringResource(R.string.resolution_preset_native),
+                                            selected = preset.name == asBundle.autoDisplayResolutionPreset,
+                                            onClick = {
+                                                asBundle = asBundle.copy(
+                                                    autoDisplayResolutionPreset = preset.name,
+                                                )
+                                            },
+                                        )
+                                    },
+                            ),
+                        ),
+                    )
+                }
                 SwitchPreference(
                     title = stringResource(R.string.pref_title_auto_jump),
                     summary = stringResource(R.string.pref_summary_auto_jump),

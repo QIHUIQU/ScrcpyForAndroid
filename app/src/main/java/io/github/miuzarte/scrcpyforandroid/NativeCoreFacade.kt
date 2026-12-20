@@ -18,6 +18,7 @@ import io.github.miuzarte.scrcpyforandroid.services.recovery.RecoveryWatchdogSer
 import io.github.miuzarte.scrcpyforandroid.scrcpy.Scrcpy
 import io.github.miuzarte.scrcpyforandroid.services.AppRuntime
 import io.github.miuzarte.scrcpyforandroid.services.UnlockJumpController
+import io.github.miuzarte.scrcpyforandroid.services.display.AdbDisplayResolutionController
 import io.github.miuzarte.scrcpyforandroid.storage.Storage
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -28,6 +29,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
 
 /**
  * Facade that centralizes video rendering and decoder management.
@@ -306,6 +308,10 @@ object NativeCoreFacade {
         packetCount = 0
         renderer.setDisplayFilter(Storage.appSettings.bundleState.value.displayFilter.matrix())
         setVideoScale(Storage.appSettings.bundleState.value.videoScale)
+        withContext(Dispatchers.IO) {
+            runCatching { AdbDisplayResolutionController.onSessionStarted() }
+                .onFailure { Log.w(TAG, "display resolution onSessionStarted failed", it) }
+        }
         PaymentBlackoutCoordinator.onSessionStarted()
         // 崩溃自愈: 持久记录本次活跃会话目标 (进程若崩溃, 恢复时复用既有连接/启动路径重连)
         AppRuntime.currentConnectionTarget?.let { target ->
@@ -388,9 +394,12 @@ object NativeCoreFacade {
             RecoveryIntent.clear(AppRuntime.context)
             runCatching { ProcessKeepAliveService.stop(AppRuntime.context) }
             RecoveryWatchdogService.disarm(AppRuntime.context)
+            UnlockJumpController.onSessionStopped()
+            runCatching {
+                withContext(Dispatchers.IO) { AdbDisplayResolutionController.onSessionStopped() }
+            }.onFailure { Log.w(TAG, "display resolution restore failed", it) }
         }
         ControlledLockWakeController.resetEpisode("session_stopped")
-        UnlockJumpController.onSessionStopped()
         controller.releaseAll()
         scrcpyRef = null
         recordingSurfaceAttached = false
@@ -583,6 +592,12 @@ object NativeCoreFacade {
             // 新会话没起来: 清标志, 否则后续所有重连/切换被永久锁死
             _restartInProgress.value = false
             Log.e(TAG, "restartSessionWith(): start failed", started.exceptionOrNull())
+            // 内部重连跳过 onScrcpySessionStopped 的清理; 启动失败必须补上, 否则 wm size 残留.
+            runCatching { UnlockJumpController.onSessionStopped() }
+                .onFailure { Log.w(TAG, "restart failed: unlock timer cleanup failed", it) }
+            runCatching {
+                withContext(Dispatchers.IO) { AdbDisplayResolutionController.onSessionStopped() }
+            }.onFailure { Log.w(TAG, "restart failed: display resolution restore failed", it) }
             AppRuntime.snackbar(R.string.vm_session_restart_failed)
         } else if (!options.video) {
             _restartInProgress.value = false

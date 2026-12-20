@@ -579,7 +579,13 @@ internal fun DeviceTabPage(
             onAddDevice = {
                 val target = ConnectionTarget.unmarshalFrom(quickConnectInputTemp)
                     ?: return@QuickConnectCard
-                viewModel.upsertShortcut(DeviceShortcut(addresses = listOf(target.toString())))
+                viewModel.upsertShortcut(
+                    DeviceShortcut(
+                        addresses = listOf(
+                            ConnectionTarget.storageAddress(quickConnectInputTemp, target),
+                        ),
+                    ),
+                )
                 AppRuntime.snackbar(R.string.device_added, target.host, target.port)
             },
             onConnect = {
@@ -668,6 +674,8 @@ internal fun DeviceTabPage(
             sessionInfo = sessionInfo,
             previewHeightDp = asBundle.devicePreviewCardHeightDp.coerceAtLeast(120),
             stretchFill = asBundle.stretchFill,
+            viewportMode = io.github.miuzarte.scrcpyforandroid.scrcpy.ViewportMode
+                .fromStored(asBundle.viewportMode),
             onOpenFullscreen = ::openFullscreenControl,
             directControlEnabled = directControlEnabled,
             onInjectTouch = { action, pointerId, x, y, pressure, actionButton, buttons ->

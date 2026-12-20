@@ -9,13 +9,16 @@ import android.media.AudioRecordingConfiguration;
 import android.media.AudioTrack;
 import android.net.LocalServerSocket;
 import android.net.LocalSocket;
+import android.os.Build;
 import android.os.Process;
 import android.os.SystemClock;
 import android.os.UserManager;
 
 import java.io.DataInputStream;
+import java.io.DataOutputStream;
 import java.io.File;
 import java.io.IOException;
+import java.net.SocketTimeoutException;
 import java.lang.reflect.Constructor;
 import java.lang.reflect.Method;
 import java.nio.charset.StandardCharsets;
@@ -70,7 +73,10 @@ public final class MicHelper {
             System.exit(2);
             return;
         }
-        unlinkSelf(jarPath);
+        if (Build.VERSION.SDK_INT < 33) {
+            log("unsupported SDK " + Build.VERSION.SDK_INT + " (need 33+)");
+            return;
+        }
 
         MicRouteGuard guard = MicRouteGuard.open();
         int previous = guard.previousFailure();
@@ -98,6 +104,7 @@ public final class MicHelper {
             watchdog.start();
 
             socket = server.accept();
+            socket.setSoTimeout(8000);
             DataInputStream input = new DataInputStream(socket.getInputStream());
             byte[] handshake = new byte[HANDSHAKE_BYTES];
             input.readFully(handshake);
@@ -110,11 +117,21 @@ public final class MicHelper {
 
             Context context = systemContext();
             injector = new Injector(context, guard, previous);
+            // Class loading + hidden API resolution are done; the jar can be unlinked now.
+            unlinkSelf(jarPath);
+            DataOutputStream output = new DataOutputStream(socket.getOutputStream());
+            output.writeByte(1);
+            output.flush();
             log("serving socket=" + socketName);
 
             byte[] chunk = new byte[CHUNK_BYTES];
+            boolean firstChunk = true;
             while (true) {
                 input.readFully(chunk);
+                if (firstChunk) {
+                    socket.setSoTimeout(1500);
+                    firstChunk = false;
+                }
                 long now = SystemClock.elapsedRealtime();
                 try {
                     injector.update(now);
@@ -124,6 +141,8 @@ public final class MicHelper {
                     injector.recover(now);
                 }
             }
+        } catch (SocketTimeoutException timeout) {
+            log("client idle timeout; closing route");
         } catch (Throwable t) {
             log("exiting: " + t);
         } finally {
@@ -132,7 +151,6 @@ public final class MicHelper {
             }
             closeQuietly(socket);
             closeQuietly(server);
-            guard.clear();
         }
     }
 
@@ -223,12 +241,16 @@ public final class MicHelper {
                 GET_REGISTRATION = policyClass.getMethod("getRegistration");
                 CREATE_TRACK = policyClass.getMethod("createAudioTrackSource", MIX_CLASS);
 
-                MIX_ROLE_INJECTOR = MIX_CLASS.getField("MIX_ROLE_INJECTOR").getInt(null);
+                MIX_ROLE_INJECTOR = ruleClass.getField("MIX_ROLE_INJECTOR").getInt(null);
                 RULE_MATCH_UID = ruleClass.getField("RULE_MATCH_UID").getInt(null);
                 ROUTE_FLAG_LOOP_BACK = MIX_CLASS.getField("ROUTE_FLAG_LOOP_BACK").getInt(null);
             } catch (Exception e) {
                 throw new ExceptionInInitializerError(e);
             }
+        }
+
+        static void ensure() {
+            // Triggers class initialization; throws ExceptionInInitializerError if hidden APIs are absent.
         }
     }
 
@@ -247,6 +269,9 @@ public final class MicHelper {
         private long retryAfter;
 
         Injector(Context context, MicRouteGuard guard, int previousMark) throws Exception {
+            if (Build.VERSION.SDK_INT < 33) {
+                throw new UnsupportedOperationException("AudioPolicy injector requires API 33+");
+            }
             this.context = context;
             this.guard = guard;
             this.audio = (AudioManager) context.getSystemService(Context.AUDIO_SERVICE);
@@ -267,6 +292,7 @@ public final class MicHelper {
                 uidMethod = null;
             }
             this.clientUid = uidMethod;
+            Api.ensure();
             if (MicRouteGuard.shouldDefer(previousMark)) {
                 this.retryAfter = SystemClock.elapsedRealtime() + DEFER_MS;
             }
@@ -319,7 +345,7 @@ public final class MicHelper {
             }
             int offset = 0;
             while (offset < chunk.length) {
-                int written = current.write(chunk, offset, chunk.length - offset, AudioTrack.WRITE_BLOCKING);
+                int written = current.write(chunk, offset, chunk.length - offset, AudioTrack.WRITE_NON_BLOCKING);
                 if (written == AudioTrack.ERROR_DEAD_OBJECT) {
                     log("input track stopped");
                     retryAfter = SystemClock.elapsedRealtime() + RETRY_MS;
@@ -422,7 +448,7 @@ public final class MicHelper {
                 this.uids = new LinkedHashSet<>(targetUids);
                 guard.mark(MicRouteGuard.MARK_ACTIVE);
                 log("route active for uids=" + targetUids);
-            } catch (Exception e) {
+            } catch (Throwable e) {
                 if (newTrack != null) {
                     try {
                         newTrack.release();

@@ -90,6 +90,13 @@ object AdbDisplayResolution {
 
     fun applyCommand(preset: Preset): String? = preset.size?.let { "wm size $it" }
 
+    /** 当前实际尺寸已是该预设：登记 APPLIED 所有权，下一次循环才能继续推进并可恢复。 */
+    fun adoptEffective(current: SizeState, preset: Preset): Owned? {
+        val target = preset.size ?: return null
+        if (current.effective != target) return null
+        return Owned(phase = Phase.APPLIED, preset = preset, baseline = current)
+    }
+
     fun verify(owned: Owned, readBack: SizeState): Boolean =
         owned.isOwned && readBack.override == owned.preset.size
 

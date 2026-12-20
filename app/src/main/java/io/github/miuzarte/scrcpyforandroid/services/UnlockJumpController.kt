@@ -72,17 +72,49 @@ object UnlockJumpController {
     @Volatile
     private var controlledLockJob: Job? = null
 
+    /** Monotonic token invalidating a due callback if the control screen woke/unlocked meanwhile. */
+    @Volatile
+    private var controlledLockGeneration = 0L
+
+    @Volatile
+    private var controlledLockWakeLock: PowerManager.WakeLock? = null
+
     /** 控制端熄屏（广播/轮询兜底）：60s 后若仍未亮屏且会话仍在，向被控端发 KEYCODE_SLEEP。 */
     @Synchronized
     private fun armControlledLock(source: String) {
         // 已在计时（重复熄屏广播）⇒ 不重复起 job、不延后；新一回合才重启计时
         if (!controlledLockTimer.onControlScreenOff(SystemClock.elapsedRealtime())) return
         controlledLockJob?.cancel()
+        releaseControlledLockWakeLock()
+        val generation = ++controlledLockGeneration
+        val wakeLock = runCatching {
+            val pm = AppRuntime.context.getSystemService(Context.POWER_SERVICE) as? PowerManager
+                ?: return@runCatching null
+            pm.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "Scrcpy:ControlledLock").apply {
+                setReferenceCounted(false)
+                // 兜底超时：正常由 due/cancel/finally 提前释放。
+                acquire(ControlledLockTimer.DEFAULT_TIMEOUT_MS + 15_000L)
+            }
+        }.onFailure { Log.w(TAG, "controlled lock wake lock acquire failed", it) }.getOrNull()
+        controlledLockWakeLock = wakeLock
         Log.i(TAG, "controlled lock timer armed ($source, ${ControlledLockTimer.DEFAULT_TIMEOUT_MS}ms)")
         controlledLockJob = controlledLockScope.launch {
-            delay(ControlledLockTimer.DEFAULT_TIMEOUT_MS)
-            onControlledLockDue()
+            try {
+                delay(ControlledLockTimer.DEFAULT_TIMEOUT_MS)
+                onControlledLockDue(generation)
+            } finally {
+                releaseControlledLockWakeLock(wakeLock)
+            }
         }
+    }
+
+    @Synchronized
+    private fun releaseControlledLockWakeLock(expected: PowerManager.WakeLock? = controlledLockWakeLock) {
+        val current = controlledLockWakeLock ?: return
+        if (expected != null && current !== expected) return
+        controlledLockWakeLock = null
+        runCatching { if (current.isHeld) current.release() }
+            .onFailure { Log.w(TAG, "controlled lock wake lock release failed", it) }
     }
 
     /** 控制端亮屏/解锁：取消计时（未计时则静默）。 */
@@ -92,6 +124,8 @@ object UnlockJumpController {
         controlledLockTimer.onControlAwake()
         controlledLockJob?.cancel()
         controlledLockJob = null
+        controlledLockGeneration++
+        releaseControlledLockWakeLock()
         if (wasArmed) Log.i(TAG, "controlled lock timer cancelled ($reason)")
     }
 
@@ -102,23 +136,50 @@ object UnlockJumpController {
         controlledLockTimer.onSessionEnded()
         controlledLockJob?.cancel()
         controlledLockJob = null
+        controlledLockGeneration++
+        releaseControlledLockWakeLock()
         if (wasArmed) Log.i(TAG, "controlled lock timer cancelled (session_stopped)")
     }
 
     /** 到点：优先走控制会话 injectKeycode，控制通道不可用再退回 ADB shell input keyevent。 */
-    private suspend fun onControlledLockDue() {
+    private suspend fun onControlledLockDue(generation: Long) {
         val scrcpy = AppRuntime.scrcpy
         val sessionActive = scrcpy?.isStarted() == true
         if (!controlledLockTimer.takeDue(SystemClock.elapsedRealtime(), sessionActive)) {
             Log.i(TAG, "controlled lock timer due -> noop (sessionActive=$sessionActive or already taken)")
             return
         }
+        // 取走 deadline 之后仍可能被解锁/会话结束抢占：发送前再核对一次。
+        val keyguardLocked = keyguardManager()?.isKeyguardLocked == true
+        val interactive = runCatching {
+            (AppRuntime.context.getSystemService(Context.POWER_SERVICE) as? PowerManager)?.isInteractive
+        }.getOrNull() ?: false
+        val screenUsable = interactive && !keyguardLocked
+        if (generation != controlledLockGeneration || screenUsable) {
+            Log.i(
+                TAG,
+                "controlled lock due -> skip (generation=$generation/${controlledLockGeneration} " +
+                    "keyguardLocked=$keyguardLocked interactive=$interactive)",
+            )
+            return
+        }
+        val stillDue = {
+            generation == controlledLockGeneration &&
+                AppRuntime.scrcpy === scrcpy && scrcpy?.isStarted() == true &&
+                (keyguardManager()?.isKeyguardLocked == true ||
+                    (AppRuntime.context.getSystemService(Context.POWER_SERVICE) as? PowerManager)
+                        ?.isInteractive == false)
+        }
         val sentBySession = scrcpy != null && runCatching {
-            scrcpy.injectKeycode(0, KEYCODE_SLEEP, notifyBlackout = false) &&
-                scrcpy.injectKeycode(1, KEYCODE_SLEEP, notifyBlackout = false)
+            scrcpy.injectKeycode(0, KEYCODE_SLEEP, notifyBlackout = false, precondition = stillDue) &&
+                scrcpy.injectKeycode(1, KEYCODE_SLEEP, notifyBlackout = false, precondition = stillDue)
         }.getOrDefault(false)
         if (sentBySession) {
             Log.i(TAG, "controlled lock: KEYCODE_SLEEP($KEYCODE_SLEEP) sent via control session")
+            return
+        }
+        if (!stillDue()) {
+            Log.i(TAG, "controlled lock fallback cancelled by wake/session change")
             return
         }
         val sentByShell = runCatching { NativeAdbService.shell("input keyevent $KEYCODE_SLEEP") }.isSuccess
@@ -137,11 +198,12 @@ object UnlockJumpController {
                         tryJump(source = "user_present")
                     }
                     Intent.ACTION_SCREEN_ON -> {
-                        cancelControlledLock("screen_on")
                         val keyguardLocked = keyguardManager()?.isKeyguardLocked == true
                         if (keyguardLocked) {
-                            Log.i(TAG, "screen_on: keyguard locked -> wait for user_present/poll")
+                            // 亮屏但仍是锁屏（如通知亮屏）不算解锁：保留 60s 计时。
+                            Log.i(TAG, "screen_on: keyguard locked -> keep controlled-lock timer, wait for user_present/poll")
                         } else {
+                            cancelControlledLock("screen_on")
                             ControlledLockWakeController.onControlUnlocked("screen_on")
                             tryJump(source = "screen_on")
                         }

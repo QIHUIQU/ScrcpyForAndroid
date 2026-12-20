@@ -32,10 +32,41 @@ object ViewportFit {
         containerHeight: Float,
         sessionAspect: Float,
         stretch: Boolean,
-    ): ContentBounds {
-        if (stretch) {
-            return ContentBounds(containerWidth, containerHeight, 0f, 0f)
+    ): ContentBounds =
+        if (stretch) ContentBounds(containerWidth, containerHeight, 0f, 0f)
+        else fitBounds(containerWidth, containerHeight, sessionAspect)
+
+    /** Four-mode viewport fit (InkPilot 画面适配): FIT / EXPAND / CROP / PIXEL. */
+    fun contentBounds(
+        containerWidth: Float,
+        containerHeight: Float,
+        sessionAspect: Float,
+        mode: ViewportMode,
+        videoWidth: Int = 0,
+        videoHeight: Int = 0,
+    ): ContentBounds = when (mode) {
+        ViewportMode.EXPAND -> ContentBounds(containerWidth, containerHeight, 0f, 0f)
+        ViewportMode.FIT -> fitBounds(containerWidth, containerHeight, sessionAspect)
+        ViewportMode.CROP -> coverBounds(containerWidth, containerHeight, sessionAspect)
+        ViewportMode.PIXEL -> {
+            if (videoWidth > 0 && videoHeight > 0) {
+                ContentBounds(
+                    videoWidth.toFloat(),
+                    videoHeight.toFloat(),
+                    (containerWidth - videoWidth) / 2f,
+                    (containerHeight - videoHeight) / 2f,
+                )
+            } else {
+                fitBounds(containerWidth, containerHeight, sessionAspect)
+            }
         }
+    }
+
+    private fun fitBounds(
+        containerWidth: Float,
+        containerHeight: Float,
+        sessionAspect: Float,
+    ): ContentBounds {
         val containerAspect = containerWidth / containerHeight
         val contentWidth: Float
         val contentHeight: Float
@@ -45,6 +76,29 @@ object ViewportFit {
         } else {
             contentHeight = containerHeight
             contentWidth = containerHeight * sessionAspect
+        }
+        return ContentBounds(
+            contentWidth,
+            contentHeight,
+            (containerWidth - contentWidth) / 2f,
+            (containerHeight - contentHeight) / 2f,
+        )
+    }
+
+    private fun coverBounds(
+        containerWidth: Float,
+        containerHeight: Float,
+        sessionAspect: Float,
+    ): ContentBounds {
+        val containerAspect = containerWidth / containerHeight
+        val contentWidth: Float
+        val contentHeight: Float
+        if (sessionAspect > containerAspect) {
+            contentHeight = containerHeight
+            contentWidth = containerHeight * sessionAspect
+        } else {
+            contentWidth = containerWidth
+            contentHeight = containerWidth / sessionAspect
         }
         return ContentBounds(
             contentWidth,

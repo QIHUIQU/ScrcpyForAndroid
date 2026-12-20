@@ -68,6 +68,25 @@ class ViewportFitTest {
     }
 
     @Test
+    fun fourModesShareMatchingTouchGeometry() {
+        val fit = ViewportFit.contentBounds(1000f, 800f, 16f / 9f, ViewportMode.FIT)
+        val expand = ViewportFit.contentBounds(1000f, 800f, 16f / 9f, ViewportMode.EXPAND)
+        val crop = ViewportFit.contentBounds(1000f, 800f, 16f / 9f, ViewportMode.CROP)
+        val pixel = ViewportFit.contentBounds(1000f, 800f, 16f / 9f, ViewportMode.PIXEL, 1920, 1080)
+        assertEquals(1000f, fit.width, eps)
+        assertEquals(562.5f, fit.height, eps)
+        assertEquals(800f, expand.height, eps)
+        assertEquals(1000f, expand.width, eps)
+        assertEquals(800f, crop.height, eps)
+        assertEquals(1422.222f, crop.width, eps)
+        assertEquals(1920f, pixel.width, eps)
+        assertEquals(1080f, pixel.height, eps)
+        listOf(fit, expand, crop, pixel).forEach {
+            assertEquals(960 to 540, ViewportFit.mapToDevice(500f, 400f, it, 1920, 1080))
+        }
+    }
+
+    @Test
     fun outsideBoundsClamp() {
         val b = ViewportFit.contentBounds(1000f, 1000f, 16f / 9f, stretch = false)
         assertEquals(0 to 0, ViewportFit.mapToDevice(-50f, -50f, b, 1920, 1080))

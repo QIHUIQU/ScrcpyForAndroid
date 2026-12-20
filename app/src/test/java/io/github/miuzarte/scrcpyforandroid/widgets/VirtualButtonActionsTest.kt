@@ -53,6 +53,10 @@ private class RecordingHost: VirtualButtonHost {
     override fun handleVdResolution() {
         calls += "vdResolution"
     }
+
+    override fun handleResolution() {
+        calls += "resolution"
+    }
 }
 
 /**
@@ -214,6 +218,7 @@ class VirtualButtonActionsTest {
             VirtualButtonAction.SCREEN_SCALE to "screenScale",
             VirtualButtonAction.APP_TRANSFER to "appTransfer",
             VirtualButtonAction.VD_RESOLUTION to "vdResolution",
+            VirtualButtonAction.RESOLUTION to "resolution",
         )
 
         expected.forEach { (action, callback) ->

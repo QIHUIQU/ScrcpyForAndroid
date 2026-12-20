@@ -238,6 +238,10 @@ class AppSettings(context: Context): Settings(context, "AppSettings") {
             booleanPreferencesKey("auto_display_resolution"),
             false,
         )
+        val AUTO_DISPLAY_RESOLUTION_PRESET = Pair(
+            stringPreferencesKey("auto_display_resolution_preset"),
+            "P1600X1000",
+        )
 
         // Fullscreen
         val FULLSCREEN_CONTROL_IGNORE_SYSTEM_ROTATION_LOCK = Pair(
@@ -251,6 +255,10 @@ class AppSettings(context: Context): Settings(context, "AppSettings") {
         val STRETCH_FILL = Pair(
             booleanPreferencesKey("stretch_fill"),
             true,
+        )
+        val VIEWPORT_MODE = Pair(
+            stringPreferencesKey("viewport_mode"),
+            "expand",
         )
         val SHOW_FULLSCREEN_VIRTUAL_BUTTONS = Pair(
             booleanPreferencesKey("show_fullscreen_virtual_buttons"),
@@ -449,11 +457,13 @@ class AppSettings(context: Context): Settings(context, "AppSettings") {
         val devicePreviewCardHeightDp: Int,
         val realtimeClipboardSyncToDevice: Boolean,
         val autoDisplayResolution: Boolean,
+        val autoDisplayResolutionPreset: String,
 
         // Fullscreen
         val fullscreenControlIgnoreSystemRotationLock: Boolean,
         val fullscreenControlBackToDevice: Boolean,
         val stretchFill: Boolean,
+        val viewportMode: String,
         val showFullscreenVirtualButtons: Boolean,
         val fullscreenVirtualButtonHeightDp: Int,
         val fullscreenVirtualButtonDock: String,
@@ -557,11 +567,13 @@ class AppSettings(context: Context): Settings(context, "AppSettings") {
         bundleField(DEVICE_PREVIEW_CARD_HEIGHT_DP) { it.devicePreviewCardHeightDp },
         bundleField(REALTIME_CLIPBOARD_SYNC_TO_DEVICE) { it.realtimeClipboardSyncToDevice },
         bundleField(AUTO_DISPLAY_RESOLUTION) { it.autoDisplayResolution },
+        bundleField(AUTO_DISPLAY_RESOLUTION_PRESET) { it.autoDisplayResolutionPreset },
 
         // Fullscreen
         bundleField(FULLSCREEN_CONTROL_IGNORE_SYSTEM_ROTATION_LOCK) { it.fullscreenControlIgnoreSystemRotationLock },
         bundleField(FULLSCREEN_CONTROL_BACK_TO_DEVICE) { it.fullscreenControlBackToDevice },
         bundleField(STRETCH_FILL) { it.stretchFill },
+        bundleField(VIEWPORT_MODE) { it.viewportMode },
         bundleField(SHOW_FULLSCREEN_VIRTUAL_BUTTONS) { it.showFullscreenVirtualButtons },
         bundleField(FULLSCREEN_VIRTUAL_BUTTON_HEIGHT_DP) { it.fullscreenVirtualButtonHeightDp },
         bundleField(FULLSCREEN_VIRTUAL_BUTTON_DOCK) { it.fullscreenVirtualButtonDock },
@@ -646,12 +658,14 @@ class AppSettings(context: Context): Settings(context, "AppSettings") {
         devicePreviewCardHeightDp = preferences.read(DEVICE_PREVIEW_CARD_HEIGHT_DP),
         realtimeClipboardSyncToDevice = preferences.read(REALTIME_CLIPBOARD_SYNC_TO_DEVICE),
         autoDisplayResolution = preferences.read(AUTO_DISPLAY_RESOLUTION),
+        autoDisplayResolutionPreset = preferences.read(AUTO_DISPLAY_RESOLUTION_PRESET),
 
         // Fullscreen
         fullscreenControlIgnoreSystemRotationLock =
             preferences.read(FULLSCREEN_CONTROL_IGNORE_SYSTEM_ROTATION_LOCK),
         fullscreenControlBackToDevice = preferences.read(FULLSCREEN_CONTROL_BACK_TO_DEVICE),
         stretchFill = preferences.read(STRETCH_FILL),
+        viewportMode = preferences.read(VIEWPORT_MODE),
         showFullscreenVirtualButtons = preferences.read(SHOW_FULLSCREEN_VIRTUAL_BUTTONS),
         fullscreenVirtualButtonHeightDp = preferences.read(FULLSCREEN_VIRTUAL_BUTTON_HEIGHT_DP),
         fullscreenVirtualButtonDock = preferences.read(FULLSCREEN_VIRTUAL_BUTTON_DOCK),

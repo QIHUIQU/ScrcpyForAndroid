@@ -24,6 +24,7 @@ class TouchEventHandler(
     private val session: Scrcpy.Session.SessionInfo,
     private val touchAreaSize: IntSize,
     private val stretchFill: Boolean = false,
+    private val viewportMode: ViewportMode = if (stretchFill) ViewportMode.EXPAND else ViewportMode.FIT,
     private val activePointerIds: LinkedHashSet<Int>,
     private val activePointerPositions: LinkedHashMap<Int, Offset>,
     private val activePointerDevicePositions: LinkedHashMap<Int, Pair<Int, Int>>,
@@ -100,8 +101,11 @@ class TouchEventHandler(
             val centroid = Offset((event.getX(0) + event.getX(1)) / 2f, (event.getY(0) + event.getY(1)) / 2f)
             if (event.actionMasked == MotionEvent.ACTION_MOVE) {
                 previousCentroid?.let {
-                    val bounds = ViewportFit.contentBounds(touchAreaSize.width.toFloat(), touchAreaSize.height.toFloat(),
-                        ViewportFit.sessionAspectOf(session.width, session.height), stretchFill)
+                    val bounds = ViewportFit.contentBounds(
+                        touchAreaSize.width.toFloat(), touchAreaSize.height.toFloat(),
+                        ViewportFit.sessionAspectOf(session.width, session.height),
+                        viewportMode, session.width, session.height,
+                    )
                     io.github.miuzarte.scrcpyforandroid.NativeCoreFacade.panVideoBy(
                         (centroid.x - it.x) / bounds.width, (centroid.y - it.y) / bounds.height)
                 }
@@ -161,7 +165,9 @@ class TouchEventHandler(
             containerWidth = touchAreaSize.width.toFloat(),
             containerHeight = touchAreaSize.height.toFloat(),
             sessionAspect = ViewportFit.sessionAspectOf(session.width, session.height),
-            stretch = stretchFill,
+            mode = viewportMode,
+            videoWidth = session.width,
+            videoHeight = session.height,
         )
         val scale = io.github.miuzarte.scrcpyforandroid.NativeCoreFacade.videoScale()
         val (panX, panY) = io.github.miuzarte.scrcpyforandroid.NativeCoreFacade.videoPan()
