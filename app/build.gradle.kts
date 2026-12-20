@@ -274,6 +274,102 @@ tasks.named("preBuild") {
     dependsOn(downloadScrcpyServer)
 }
 
+// P0: build the standalone device mic helper jar (app_process) and package it as assets/bin/mic-helper.jar.
+// The stock scrcpy-server asset download/verification above is untouched.
+abstract class BuildMicHelperTask : DefaultTask() {
+    @get:InputDirectory
+    abstract val sources: DirectoryProperty
+
+    @get:InputFile
+    abstract val androidJar: RegularFileProperty
+
+    @get:InputFile
+    abstract val d8: RegularFileProperty
+
+    @get:OutputDirectory
+    abstract val outputDir: DirectoryProperty
+
+    @TaskAction
+    fun build() {
+        val classesDir = temporaryDir.resolve("classes")
+        classesDir.deleteRecursively()
+        classesDir.mkdirs()
+        val outDir = outputDir.get().asFile
+        outDir.deleteRecursively()
+        val jarDir = File(outDir, "bin")
+        jarDir.mkdirs()
+        val outJar = File(jarDir, "mic-helper.jar")
+
+        val javaFiles = sources.asFileTree.files
+            .filter { it.extension == "java" }
+            .map { it.absolutePath }
+            .sorted()
+        require(javaFiles.isNotEmpty()) { "no mic helper sources under ${sources.get().asFile}" }
+
+        val javac = File(System.getProperty("java.home"), "bin/javac").absolutePath
+        val compile = ProcessBuilder(
+            javac,
+            "-source", "8",
+            "-target", "8",
+            "-bootclasspath", androidJar.get().asFile.absolutePath,
+            "-d", classesDir.absolutePath,
+            "-nowarn",
+        ).apply { command().addAll(javaFiles) }.inheritIO().start()
+        check(compile.waitFor() == 0) { "javac failed for mic helper" }
+
+        val classFiles = project.fileTree(classesDir).matching { include("**/*.class") }
+            .files
+            .map { it.absolutePath }
+            .sorted()
+        check(classFiles.isNotEmpty()) { "javac produced no classes" }
+        val dex = ProcessBuilder(
+            d8.get().asFile.absolutePath,
+            "--min-api", "26",
+            "--lib", androidJar.get().asFile.absolutePath,
+            "--output", outJar.absolutePath,
+        ).apply { command().addAll(classFiles) }.inheritIO().start()
+        check(dex.waitFor() == 0) { "d8 failed for mic helper" }
+        check(outJar.isFile) { "mic helper jar was not produced at ${outJar.absolutePath}" }
+    }
+}
+
+val micHelperSdkDir = androidComponents.sdkComponents.sdkDirectory
+val micHelperCompileSdk = android.compileSdk ?: 37
+val micHelperAndroidJar = micHelperSdkDir.map { dir ->
+    val platforms = File(dir.asFile, "platforms")
+    val platform = platforms.listFiles().orEmpty()
+        .filter { it.isDirectory && (it.name == "android-$micHelperCompileSdk" || it.name.startsWith("android-$micHelperCompileSdk.")) }
+        .maxByOrNull { it.name }
+        ?: error("No SDK platform for compileSdk=$micHelperCompileSdk under $platforms")
+    dir.file("platforms/${platform.name}/android.jar")
+}
+val micHelperD8 = micHelperSdkDir.map { dir ->
+    val buildTools = File(dir.asFile, "build-tools")
+    val latest = buildTools.listFiles().orEmpty()
+        .filter { it.isDirectory }
+        .maxByOrNull { it.name }
+        ?: error("No build-tools under $buildTools")
+    dir.file("build-tools/${latest.name}/d8")
+}
+val buildMicHelper = tasks.register<BuildMicHelperTask>("buildMicHelper") {
+    description = "Compile MicHelper.java (Java 8) into the app_process dex jar asset"
+    group = "build setup"
+    sources.set(layout.projectDirectory.dir("src/main/java/io/github/miuzarte/scrcpyforandroid/mic"))
+    androidJar.set(micHelperAndroidJar)
+    d8.set(micHelperD8)
+    outputDir.set(layout.buildDirectory.dir("generated/micHelperAssets"))
+}
+
+androidComponents {
+    onVariants { variant ->
+        variant.sources.assets?.addGeneratedSourceDirectory(buildMicHelper, BuildMicHelperTask::outputDir)
+    }
+}
+
+tasks.named("preBuild") {
+    dependsOn(buildMicHelper)
+}
+
 // 语言接线校验: 保证新加的 Activity 不会绕过 LocalizedActivity, 且多语言配置三处一致
 val verifyAppLocaleWiring by tasks.registering {
     description = "Fail the build when an Activity bypasses LocalizedActivity or app locales are inconsistent"

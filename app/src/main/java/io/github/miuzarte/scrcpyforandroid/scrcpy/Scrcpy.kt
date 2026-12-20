@@ -11,6 +11,7 @@ import com.github.promeg.pinyinhelper.Pinyin
 import io.github.miuzarte.scrcpyforandroid.NativeCoreFacade
 import io.github.miuzarte.scrcpyforandroid.R
 import io.github.miuzarte.scrcpyforandroid.constants.Defaults
+import io.github.miuzarte.scrcpyforandroid.mic.MicInjectorClient
 import io.github.miuzarte.scrcpyforandroid.nativecore.AdbSocketStream
 import io.github.miuzarte.scrcpyforandroid.nativecore.NativeAdbService
 import io.github.miuzarte.scrcpyforandroid.nativecore.ScrcpyAudioPlayer
@@ -64,6 +65,8 @@ class Scrcpy(
         val serverVersion: String = DEFAULT_SERVER_VERSION,
         val serverRemotePath: String = DEFAULT_REMOTE_PATH,
         val lowLatency: Boolean = false,
+        /** P0: inject the tablet microphone into the recording app on the controlled device. */
+        val micInjectionEnabled: Boolean = false,
     )
 
     /**
@@ -118,6 +121,8 @@ class Scrcpy(
 
     @Volatile
     private var audioPlayer: ScrcpyAudioPlayer? = null
+
+    private val micInjector by lazy { MicInjectorClient(appContext) }
 
     @Volatile
     private var mp4Recorder: NativeMp4Recorder? = null
@@ -313,6 +318,13 @@ class Scrcpy(
                 Log.i(TAG, "start(): recording -> ${recordFile.absolutePath}")
             }
 
+            if (cfg.micInjectionEnabled) {
+                val injected = runCatching { micInjector.start() }
+                    .onFailure { Log.w(TAG, "start(): mic injection failed", it) }
+                    .getOrDefault(false)
+                Log.i(TAG, "start(): tablet mic injection=${if (injected) "on" else "off"}")
+            }
+
             Log.i(
                 TAG,
                 "start(): Session started successfully - device=${info.deviceName}, " +
@@ -341,6 +353,7 @@ class Scrcpy(
                 aacRecorder = null
                 // 会话可能已经跑起来(server/流/解码器/剪贴板同步已就绪): 补上停止通道,
                 // 否则停止按钮失效、画面仍在渲染、server 与日志线程泄漏 (P1-1)
+                runCatching { micInjector.stop() }
                 runCatching { NativeCoreFacade.onScrcpySessionStopped() }
                 runCatching { session.stop() }
                 runCatching { stopClipboardSync() }
@@ -374,6 +387,7 @@ class Scrcpy(
                 wavRecorder = null
                 aacRecorder?.release()
                 aacRecorder = null
+                runCatching { micInjector.stop() }
                 NativeCoreFacade.onScrcpySessionStopped()
                 session.stop()
                 audioPlayer?.release()

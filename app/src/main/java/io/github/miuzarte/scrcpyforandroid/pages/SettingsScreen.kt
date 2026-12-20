@@ -2,6 +2,8 @@ package io.github.miuzarte.scrcpyforandroid.pages
 
 import android.content.Context
 import android.content.Intent
+import android.content.pm.PackageManager
+import android.Manifest
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
@@ -185,6 +187,17 @@ fun SettingsPage(
 
     val fullscreenVirtualButtonDock = remember(asBundle.fullscreenVirtualButtonDock) {
         FullscreenVirtualButtonDock.fromStoredValue(asBundle.fullscreenVirtualButtonDock)
+    }
+
+    // P0: 平板麦克风注入需要先拿到本机录音权限；拒绝则保持关闭
+    val micPermissionLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.RequestPermission(),
+    ) { granted ->
+        if (granted) {
+            asBundle = asBundle.copy(micInjectionEnabled = true)
+        } else {
+            AppRuntime.snackbar(R.string.pref_mic_injection_permission_denied)
+        }
     }
 
     val customServerVersionShowInput = rememberSaveable(asBundle.customServerUri) {
@@ -389,6 +402,24 @@ fun SettingsPage(
                             asBundle = asBundle.copy(
                                 lowLatency = it,
                             )
+                    },
+                )
+                SwitchPreference(
+                    title = stringResource(R.string.pref_title_mic_injection),
+                    summary = stringResource(R.string.pref_summary_mic_injection),
+                    enabled = !isScrcpyStreaming,
+                    checked = asBundle.micInjectionEnabled,
+                    onCheckedChange = { checked ->
+                        if (isScrcpyStreaming) return@SwitchPreference
+                        if (!checked) {
+                            asBundle = asBundle.copy(micInjectionEnabled = false)
+                        } else if (context.checkSelfPermission(Manifest.permission.RECORD_AUDIO) ==
+                            PackageManager.PERMISSION_GRANTED
+                        ) {
+                            asBundle = asBundle.copy(micInjectionEnabled = true)
+                        } else {
+                            micPermissionLauncher.launch(Manifest.permission.RECORD_AUDIO)
+                        }
                     },
                 )
                 SwitchPreference(
