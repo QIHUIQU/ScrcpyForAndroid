@@ -10,10 +10,13 @@ import android.os.SystemClock
 import android.util.Log
 import androidx.core.content.ContextCompat
 import io.github.miuzarte.scrcpyforandroid.StreamActivity
+import io.github.miuzarte.scrcpyforandroid.nativecore.NativeAdbService
+import io.github.miuzarte.scrcpyforandroid.services.lockwake.ControlledLockTimer
 import io.github.miuzarte.scrcpyforandroid.services.lockwake.ControlledLockWakeController
 import io.github.miuzarte.scrcpyforandroid.storage.Storage
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -44,6 +47,7 @@ object UnlockJumpController {
 
     private const val POLL_INTERVAL_MS = 2_000L
     private const val JUMP_DEBOUNCE_MS = 1_500L
+    private const val KEYCODE_SLEEP = 223
 
     /** 纯判据（JVM-testable）。 */
     fun shouldJump(enabled: Boolean, sessionActive: Boolean, streamInForeground: Boolean): Boolean =
@@ -61,6 +65,66 @@ object UnlockJumpController {
 
     private val pollScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
 
+    private val controlledLockTimer = ControlledLockTimer()
+
+    private val controlledLockScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+
+    @Volatile
+    private var controlledLockJob: Job? = null
+
+    /** 控制端熄屏（广播/轮询兜底）：60s 后若仍未亮屏且会话仍在，向被控端发 KEYCODE_SLEEP。 */
+    @Synchronized
+    private fun armControlledLock(source: String) {
+        // 已在计时（重复熄屏广播）⇒ 不重复起 job、不延后；新一回合才重启计时
+        if (!controlledLockTimer.onControlScreenOff(SystemClock.elapsedRealtime())) return
+        controlledLockJob?.cancel()
+        Log.i(TAG, "controlled lock timer armed ($source, ${ControlledLockTimer.DEFAULT_TIMEOUT_MS}ms)")
+        controlledLockJob = controlledLockScope.launch {
+            delay(ControlledLockTimer.DEFAULT_TIMEOUT_MS)
+            onControlledLockDue()
+        }
+    }
+
+    /** 控制端亮屏/解锁：取消计时（未计时则静默）。 */
+    @Synchronized
+    private fun cancelControlledLock(reason: String) {
+        val wasArmed = controlledLockTimer.isArmed() || controlledLockJob != null
+        controlledLockTimer.onControlAwake()
+        controlledLockJob?.cancel()
+        controlledLockJob = null
+        if (wasArmed) Log.i(TAG, "controlled lock timer cancelled ($reason)")
+    }
+
+    /** 会话结束：取消计时（NativeCoreFacade.onScrcpySessionStopped 调用）。 */
+    @Synchronized
+    fun onSessionStopped() {
+        val wasArmed = controlledLockTimer.isArmed() || controlledLockJob != null
+        controlledLockTimer.onSessionEnded()
+        controlledLockJob?.cancel()
+        controlledLockJob = null
+        if (wasArmed) Log.i(TAG, "controlled lock timer cancelled (session_stopped)")
+    }
+
+    /** 到点：优先走控制会话 injectKeycode，控制通道不可用再退回 ADB shell input keyevent。 */
+    private suspend fun onControlledLockDue() {
+        val scrcpy = AppRuntime.scrcpy
+        val sessionActive = scrcpy?.isStarted() == true
+        if (!controlledLockTimer.takeDue(SystemClock.elapsedRealtime(), sessionActive)) {
+            Log.i(TAG, "controlled lock timer due -> noop (sessionActive=$sessionActive or already taken)")
+            return
+        }
+        val sentBySession = scrcpy != null && runCatching {
+            scrcpy.injectKeycode(0, KEYCODE_SLEEP, notifyBlackout = false) &&
+                scrcpy.injectKeycode(1, KEYCODE_SLEEP, notifyBlackout = false)
+        }.getOrDefault(false)
+        if (sentBySession) {
+            Log.i(TAG, "controlled lock: KEYCODE_SLEEP($KEYCODE_SLEEP) sent via control session")
+            return
+        }
+        val sentByShell = runCatching { NativeAdbService.shell("input keyevent $KEYCODE_SLEEP") }.isSuccess
+        Log.i(TAG, "controlled lock: session=$sentBySession -> shell fallback sent=$sentByShell")
+    }
+
     private val receiver: BroadcastReceiver by lazy {
         object : BroadcastReceiver() {
             override fun onReceive(context: Context, intent: Intent) {
@@ -68,10 +132,12 @@ object UnlockJumpController {
                 Log.i(TAG, "broadcast: $action")
                 when (action) {
                     Intent.ACTION_USER_PRESENT -> {
+                        cancelControlledLock("user_present")
                         ControlledLockWakeController.onControlUnlocked("user_present")
                         tryJump(source = "user_present")
                     }
                     Intent.ACTION_SCREEN_ON -> {
+                        cancelControlledLock("screen_on")
                         val keyguardLocked = keyguardManager()?.isKeyguardLocked == true
                         if (keyguardLocked) {
                             Log.i(TAG, "screen_on: keyguard locked -> wait for user_present/poll")
@@ -80,7 +146,10 @@ object UnlockJumpController {
                             tryJump(source = "screen_on")
                         }
                     }
-                    Intent.ACTION_SCREEN_OFF -> ControlledLockWakeController.resetEpisode("screen_off")
+                    Intent.ACTION_SCREEN_OFF -> {
+                        ControlledLockWakeController.resetEpisode("screen_off")
+                        armControlledLock("screen_off")
+                    }
                 }
             }
         }
@@ -154,10 +223,12 @@ object UnlockJumpController {
                 delay(POLL_INTERVAL_MS)
                 val usable = isScreenUsable(powerManager, keyguardManager)
                 if (shouldTriggerOnWakeTransition(usable, lastUsable)) {
+                    cancelControlledLock("poll_wake")
                     ControlledLockWakeController.onControlUnlocked("poll_wake")
                     tryJump(source = "poll_wake")
                 } else if (!usable && lastUsable) {
                     ControlledLockWakeController.resetEpisode("screen_off_poll")
+                    armControlledLock("screen_off_poll")
                 }
                 lastUsable = usable
             }
