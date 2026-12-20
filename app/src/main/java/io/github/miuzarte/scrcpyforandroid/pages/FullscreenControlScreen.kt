@@ -38,9 +38,10 @@ import io.github.miuzarte.scrcpyforandroid.constants.UiSpacing
 import io.github.miuzarte.scrcpyforandroid.password.rememberPasswordPickerEntries
 import io.github.miuzarte.scrcpyforandroid.scaffolds.SuperTextField
 import io.github.miuzarte.scrcpyforandroid.scrcpy.ClientOptions
+import io.github.miuzarte.scrcpyforandroid.scrcpy.DisplayFilterMode
+import io.github.miuzarte.scrcpyforandroid.scrcpy.DisplayFilterSettings
 import io.github.miuzarte.scrcpyforandroid.scrcpy.GamepadHid
 import io.github.miuzarte.scrcpyforandroid.scrcpy.GamepadInputHandler
-import io.github.miuzarte.scrcpyforandroid.scrcpy.GammaSettings
 import io.github.miuzarte.scrcpyforandroid.scrcpy.VideoScaleSettings
 import io.github.miuzarte.scrcpyforandroid.scrcpy.Scrcpy
 import io.github.miuzarte.scrcpyforandroid.scrcpy.TouchEventHandler
@@ -54,6 +55,7 @@ import io.github.miuzarte.scrcpyforandroid.storage.Storage.appSettings
 import io.github.miuzarte.scrcpyforandroid.util.Debouncer
 import io.github.miuzarte.scrcpyforandroid.widgets.*
 import kotlinx.coroutines.*
+import kotlin.math.roundToInt
 import top.yukonga.miuix.kmp.basic.Scaffold
 import top.yukonga.miuix.kmp.basic.Slider
 import top.yukonga.miuix.kmp.basic.TextButton
@@ -247,17 +249,17 @@ fun FullscreenControlScreen(
     var showRecentTasksSheet by rememberSaveable { mutableStateOf(false) }
     var showAllAppsSheet by rememberSaveable { mutableStateOf(false) }
     var imeRequestToken by rememberSaveable { mutableIntStateOf(0) }
-    var gammaPanelVisible by rememberSaveable { mutableStateOf(false) }
+    var filterPanelVisible by rememberSaveable { mutableStateOf(false) }
     var screenScalePanelVisible by rememberSaveable { mutableStateOf(false) }
 
     // Round14: EasyControl's 2s dismissal, reset after interaction for our slider panels.
     // Observe panels only, never consume events; held fingers pause even without MOVE events.
     var panelTouchesDown by remember { mutableIntStateOf(0) }
     var panelInteraction by remember { mutableIntStateOf(0) }
-    LaunchedEffect(gammaPanelVisible, screenScalePanelVisible, panelTouchesDown, panelInteraction) {
-        if ((!gammaPanelVisible && !screenScalePanelVisible) || panelTouchesDown > 0) return@LaunchedEffect
+    LaunchedEffect(filterPanelVisible, screenScalePanelVisible, panelTouchesDown, panelInteraction) {
+        if ((!filterPanelVisible && !screenScalePanelVisible) || panelTouchesDown > 0) return@LaunchedEffect
         delay(2_000)
-        gammaPanelVisible = false
+        filterPanelVisible = false
         screenScalePanelVisible = false
     }
     val panelTouchObserver = Modifier.pointerInput(Unit) {
@@ -389,7 +391,7 @@ fun FullscreenControlScreen(
             override fun handleExitFullscreen() = onBack()
 
             override fun handleGamma() {
-                gammaPanelVisible = !gammaPanelVisible
+                filterPanelVisible = !filterPanelVisible
             }
 
             override fun handleRotateScreen() {
@@ -662,7 +664,12 @@ fun FullscreenControlScreen(
                 },
             )
 
-            if (gammaPanelVisible) {
+            if (filterPanelVisible) {
+                val filter = asBundle.displayFilter
+                fun applyFilter(next: DisplayFilterSettings) {
+                    asBundle = asBundle.withDisplayFilter(next)
+                    NativeCoreFacade.setDisplayFilter(next)
+                }
                 Column(
                     modifier = Modifier
                         .then(panelTouchObserver)
@@ -673,23 +680,99 @@ fun FullscreenControlScreen(
                         .padding(horizontal = 16.dp, vertical = 12.dp),
                 ) {
                     Text(
-                        text = stringResource(R.string.vb_gamma) +
-                            " " + GammaSettings.format(asBundle.gammaValue),
+                        text = stringResource(R.string.section_display_filter),
+                        color = Color.White,
+                        fontSize = 14.sp,
+                    )
+                    // 模式: 两行四键, 沿用虚拟屏幕分辨率面板的紧凑布局; 选中项带 ✓
+                    DisplayFilterMode.entries.chunked(2).forEach { rowModes ->
+                        Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                            rowModes.forEach { mode ->
+                                TextButton(
+                                    text = stringResource(mode.labelRes()) +
+                                        if (mode == filter.mode) " ✓" else "",
+                                    onClick = {
+                                        panelInteraction++
+                                        applyFilter(filter.copy(enabled = true, mode = mode))
+                                    },
+                                )
+                            }
+                        }
+                    }
+                    Text(
+                        text = stringResource(R.string.pref_title_filter_contrast) +
+                            " " + filter.contrast,
                         color = Color.White,
                         fontSize = 14.sp,
                     )
                     Slider(
-                        value = asBundle.gammaValue,
+                        value = filter.contrast.toFloat(),
                         onValueChange = { raw ->
                             panelInteraction++
-                            val value = GammaSettings.progressToGamma(
-                                GammaSettings.gammaToProgress(raw),
+                            applyFilter(
+                                filter.copy(
+                                    enabled = true,
+                                    contrast = raw.roundToInt().coerceIn(
+                                        DisplayFilterSettings.MIN_CONTRAST,
+                                        DisplayFilterSettings.MAX_CONTRAST,
+                                    ),
+                                ),
                             )
-                            asBundle = asBundle.copy(gammaValue = value)
-                            NativeCoreFacade.setGamma(value)
                         },
-                        valueRange = GammaSettings.MIN_GAMMA..GammaSettings.MAX_GAMMA,
-                        steps = GammaSettings.SEEK_MAX - 1,
+                        valueRange = DisplayFilterSettings.MIN_CONTRAST.toFloat()..
+                            DisplayFilterSettings.MAX_CONTRAST.toFloat(),
+                        steps = DisplayFilterSettings.MAX_CONTRAST -
+                            DisplayFilterSettings.MIN_CONTRAST - 1,
+                    )
+                    Text(
+                        text = stringResource(R.string.pref_title_filter_threshold) +
+                            " " + filter.threshold,
+                        color = Color.White,
+                        fontSize = 14.sp,
+                    )
+                    Slider(
+                        value = filter.threshold.toFloat(),
+                        onValueChange = { raw ->
+                            panelInteraction++
+                            applyFilter(
+                                filter.copy(
+                                    enabled = true,
+                                    threshold = raw.roundToInt().coerceIn(
+                                        DisplayFilterSettings.MIN_THRESHOLD,
+                                        DisplayFilterSettings.MAX_THRESHOLD,
+                                    ),
+                                ),
+                            )
+                        },
+                        valueRange = DisplayFilterSettings.MIN_THRESHOLD.toFloat()..
+                            DisplayFilterSettings.MAX_THRESHOLD.toFloat(),
+                        steps = DisplayFilterSettings.MAX_THRESHOLD -
+                            DisplayFilterSettings.MIN_THRESHOLD - 1,
+                    )
+                    Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                        TextButton(
+                            text = stringResource(R.string.vb_gamma) +
+                                if (filter.enabled) " ✓" else "",
+                            onClick = {
+                                panelInteraction++
+                                applyFilter(filter.copy(enabled = !filter.enabled))
+                            },
+                        )
+                        TextButton(
+                            text = stringResource(R.string.pref_title_filter_invert) +
+                                if (filter.invert) " ✓" else "",
+                            onClick = {
+                                panelInteraction++
+                                applyFilter(filter.copy(enabled = true, invert = !filter.invert))
+                            },
+                        )
+                    }
+                    TextButton(
+                        text = stringResource(R.string.pref_title_filter_reset),
+                        onClick = {
+                            panelInteraction++
+                            applyFilter(DisplayFilterSettings())
+                        },
                     )
                 }
             }

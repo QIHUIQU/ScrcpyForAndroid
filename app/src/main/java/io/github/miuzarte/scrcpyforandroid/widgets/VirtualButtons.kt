@@ -194,7 +194,7 @@ enum class VirtualButtonAction(
     GAMMA(
         id = "gamma",
         titleResId = R.string.vb_gamma,
-        icon = Icons.Rounded.Brightness6,
+        icon = Icons.Rounded.Contrast,
         keycode = null,
         behavior = VirtualButtonBehavior.HOST_ACTION,
         fullscreenOnly = true,
@@ -262,7 +262,7 @@ interface VirtualButtonHost {
     // 把本机剪贴板内容粘贴到设备
     fun handlePasteLocalClipboard() = Unit
 
-    // 打开/关闭 gamma 快捷调节面板
+    // 打开/关闭显示滤镜快捷面板
     fun handleGamma() = Unit
 
     // 旋转被控端屏幕（官方 rotate_device 控制消息）
