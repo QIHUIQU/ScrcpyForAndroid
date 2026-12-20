@@ -1,6 +1,7 @@
 package io.github.miuzarte.scrcpyforandroid.storage
 
-import io.github.miuzarte.scrcpyforandroid.scrcpy.GammaSettings
+import io.github.miuzarte.scrcpyforandroid.scrcpy.DisplayFilterMode
+import io.github.miuzarte.scrcpyforandroid.scrcpy.DisplayFilterSettings
 import io.github.miuzarte.scrcpyforandroid.scrcpy.TransferOptions
 import io.github.miuzarte.scrcpyforandroid.scrcpy.VideoScaleSettings
 import io.github.miuzarte.scrcpyforandroid.services.blackout.PaymentBlackoutConfig
@@ -149,9 +150,25 @@ class AppSettings(context: Context): Settings(context, "AppSettings") {
             booleanPreferencesKey("downsize_on_decode_error"),
             true,
         )
-        val GAMMA_VALUE = Pair(
-            floatPreferencesKey("gamma_value"),
-            GammaSettings.DEFAULT_GAMMA,
+        val DISPLAY_FILTER_ENABLED = Pair(
+            booleanPreferencesKey("display_filter_enabled"),
+            DisplayFilterSettings.DEFAULT.enabled,
+        )
+        val DISPLAY_FILTER_MODE = Pair(
+            stringPreferencesKey("display_filter_mode"),
+            DisplayFilterSettings.DEFAULT.mode.name,
+        )
+        val DISPLAY_FILTER_CONTRAST = Pair(
+            intPreferencesKey("display_filter_contrast"),
+            DisplayFilterSettings.DEFAULT.contrast,
+        )
+        val DISPLAY_FILTER_THRESHOLD = Pair(
+            intPreferencesKey("display_filter_threshold"),
+            DisplayFilterSettings.DEFAULT.threshold,
+        )
+        val DISPLAY_FILTER_INVERT = Pair(
+            booleanPreferencesKey("display_filter_invert"),
+            DisplayFilterSettings.DEFAULT.invert,
         )
         val VIDEO_SCALE = Pair(
             floatPreferencesKey("video_scale"),
@@ -400,7 +417,11 @@ class AppSettings(context: Context): Settings(context, "AppSettings") {
         // Scrcpy
         val lowLatency: Boolean,
         val downsizeOnDecodeError: Boolean,
-        val gammaValue: Float,
+        val filterEnabled: Boolean,
+        val filterMode: String,
+        val filterContrast: Int,
+        val filterThreshold: Int,
+        val filterInvert: Boolean,
         val videoScale: Float,
         val videoScaleLocked: Boolean,
         val transferVdSize: String,
@@ -463,6 +484,26 @@ class AppSettings(context: Context): Settings(context, "AppSettings") {
         val hideDeviceLogs: Boolean,
         val gamepadDeviceName: String,
     ): Parcelable {
+        /** Display filter persisted across the individual preference keys. */
+        val displayFilter: DisplayFilterSettings
+            get() = DisplayFilterSettings(
+                enabled = filterEnabled,
+                mode = DisplayFilterMode.fromStored(filterMode),
+                contrast = filterContrast,
+                threshold = filterThreshold,
+                invert = filterInvert,
+            ).normalized()
+
+        fun withDisplayFilter(filter: DisplayFilterSettings): Bundle {
+            val normalized = filter.normalized()
+            return copy(
+                filterEnabled = normalized.enabled,
+                filterMode = normalized.mode.name,
+                filterContrast = normalized.contrast,
+                filterThreshold = normalized.threshold,
+                filterInvert = normalized.invert,
+            )
+        }
     }
 
     private val bundleFields = arrayOf<BundleField<Bundle>>(
@@ -482,7 +523,11 @@ class AppSettings(context: Context): Settings(context, "AppSettings") {
         // Scrcpy
         bundleField(LOW_LATENCY) { it.lowLatency },
         bundleField(DOWNSIZE_ON_DECODE_ERROR) { it.downsizeOnDecodeError },
-        bundleField(GAMMA_VALUE) { it.gammaValue },
+        bundleField(DISPLAY_FILTER_ENABLED) { it.filterEnabled },
+        bundleField(DISPLAY_FILTER_MODE) { it.filterMode },
+        bundleField(DISPLAY_FILTER_CONTRAST) { it.filterContrast },
+        bundleField(DISPLAY_FILTER_THRESHOLD) { it.filterThreshold },
+        bundleField(DISPLAY_FILTER_INVERT) { it.filterInvert },
         bundleField(VIDEO_SCALE) { it.videoScale },
         bundleField(VIDEO_SCALE_LOCKED) { it.videoScaleLocked },
         bundleField(TRANSFER_VD_SIZE) { it.transferVdSize },
@@ -565,7 +610,11 @@ class AppSettings(context: Context): Settings(context, "AppSettings") {
         // Scrcpy
         lowLatency = preferences.read(LOW_LATENCY),
         downsizeOnDecodeError = preferences.read(DOWNSIZE_ON_DECODE_ERROR),
-        gammaValue = preferences.read(GAMMA_VALUE),
+        filterEnabled = preferences.read(DISPLAY_FILTER_ENABLED),
+        filterMode = preferences.read(DISPLAY_FILTER_MODE),
+        filterContrast = preferences.read(DISPLAY_FILTER_CONTRAST),
+        filterThreshold = preferences.read(DISPLAY_FILTER_THRESHOLD),
+        filterInvert = preferences.read(DISPLAY_FILTER_INVERT),
         videoScale = preferences.read(VIDEO_SCALE),
         videoScaleLocked = preferences.read(VIDEO_SCALE_LOCKED),
         transferVdSize = preferences.read(TRANSFER_VD_SIZE),

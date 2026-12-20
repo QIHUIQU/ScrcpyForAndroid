@@ -7,7 +7,7 @@ import io.github.miuzarte.scrcpyforandroid.nativecore.PersistentVideoRenderer
 import io.github.miuzarte.scrcpyforandroid.nativecore.VideoSurfacePolicy
 import io.github.miuzarte.scrcpyforandroid.nativecore.VideoDecoderController
 import io.github.miuzarte.scrcpyforandroid.scrcpy.ClientOptions
-import io.github.miuzarte.scrcpyforandroid.scrcpy.GammaSettings
+import io.github.miuzarte.scrcpyforandroid.scrcpy.DisplayFilterSettings
 import io.github.miuzarte.scrcpyforandroid.scrcpy.TransferOptions
 import io.github.miuzarte.scrcpyforandroid.scrcpy.VideoScaleSettings
 import io.github.miuzarte.scrcpyforandroid.services.blackout.PaymentBlackoutCoordinator
@@ -108,9 +108,9 @@ object NativeCoreFacade {
      * - If a decoder exists but cannot switch output surface, a new decoder is created
      *   and bound to the supplied surface.
      */
-    /** Apply the gamma gain to the persistent renderer (volatile; used on the next frame). */
-    fun setGamma(value: Float) {
-        renderer.setGamma(GammaSettings.normalize(value))
+    /** Apply the display filter to the persistent renderer (volatile; used on the next frame). */
+    fun setDisplayFilter(settings: DisplayFilterSettings) {
+        renderer.setDisplayFilter(settings.normalized().matrix())
     }
 
     /** Apply the manual video scale to the persistent renderer (volatile; used on the next frame). */
@@ -303,7 +303,7 @@ object NativeCoreFacade {
             }
         }
         packetCount = 0
-        renderer.setGamma(Storage.appSettings.bundleState.value.gammaValue)
+        renderer.setDisplayFilter(Storage.appSettings.bundleState.value.displayFilter.matrix())
         setVideoScale(Storage.appSettings.bundleState.value.videoScale)
         PaymentBlackoutCoordinator.onSessionStarted()
         // 崩溃自愈: 持久记录本次活跃会话目标 (进程若崩溃, 恢复时复用既有连接/启动路径重连)

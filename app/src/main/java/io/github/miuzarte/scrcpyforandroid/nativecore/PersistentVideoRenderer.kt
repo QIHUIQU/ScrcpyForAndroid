@@ -8,6 +8,8 @@ import android.os.Handler
 import android.os.HandlerThread
 import android.util.Log
 import android.view.Surface
+import io.github.miuzarte.scrcpyforandroid.scrcpy.ColorMatrix
+import io.github.miuzarte.scrcpyforandroid.scrcpy.DisplayFilterSettings
 import java.util.concurrent.atomic.AtomicLong
 
 /**
@@ -54,11 +56,14 @@ class PersistentVideoRenderer {
     private var mvpMatrixHandle = 0
     private var stMatrixHandle = 0
     private var samplerHandle = 0
-    private var gammaHandle = 0
+    private var filterRowRHandle = 0
+    private var filterRowGHandle = 0
+    private var filterRowBHandle = 0
+    private var filterOffsetHandle = 0
 
-    /** Per-channel gain applied in the fragment shader (see [setGamma]). */
+    /** Colour matrix applied in the fragment shader (see [setDisplayFilter]). */
     @Volatile
-    private var gammaValue: Float = 1f
+    private var filterMatrix: ColorMatrix = DisplayFilterSettings().matrix()
 
     /** 手动画面缩放倍率（EGL 视口居中缩放；见 [setVideoScale]）。 */
     @Volatile
@@ -235,14 +240,13 @@ class PersistentVideoRenderer {
     }
 
     /**
-     * Set the gamma gain applied when rendering to the display surface.
+     * Set the display-filter colour matrix applied when rendering.
      *
-     * A per-channel gain (== gamma), matching EasyControl's approximation:
-     * > 1 brightens, < 1 darkens, 1.0 is identity. Recorded output shares this
-     * renderer and therefore shares the gain ("what you see is what you record").
+     * Identity is a no-op. Recorded output shares this renderer and therefore shares
+     * the filter ("what you see is what you record").
      */
-    fun setGamma(value: Float) {
-        gammaValue = value
+    fun setDisplayFilter(matrix: ColorMatrix) {
+        filterMatrix = matrix
     }
 
     fun setVideoScale(value: Float) {
@@ -373,7 +377,10 @@ class PersistentVideoRenderer {
         mvpMatrixHandle = GLES20.glGetUniformLocation(program, "uMvpMatrix")
         stMatrixHandle = GLES20.glGetUniformLocation(program, "uStMatrix")
         samplerHandle = GLES20.glGetUniformLocation(program, "sTexture")
-        gammaHandle = GLES20.glGetUniformLocation(program, "uGamma")
+        filterRowRHandle = GLES20.glGetUniformLocation(program, "uFilterR")
+        filterRowGHandle = GLES20.glGetUniformLocation(program, "uFilterG")
+        filterRowBHandle = GLES20.glGetUniformLocation(program, "uFilterB")
+        filterOffsetHandle = GLES20.glGetUniformLocation(program, "uFilterOffset")
     }
 
     private fun drawFrame() {
@@ -478,7 +485,12 @@ class PersistentVideoRenderer {
         GLES20.glUniformMatrix4fv(mvpMatrixHandle, 1, false, mvpMatrix, 0)
         GLES20.glUniformMatrix4fv(stMatrixHandle, 1, false, stMatrix, 0)
         GLES20.glUniform1i(samplerHandle, 0)
-        GLES20.glUniform1f(gammaHandle, gammaValue)
+        val filter = filterMatrix
+        val filterOffset = filter.normalizedOffset
+        GLES20.glUniform3f(filterRowRHandle, filter.red.r, filter.red.g, filter.red.b)
+        GLES20.glUniform3f(filterRowGHandle, filter.green.r, filter.green.g, filter.green.b)
+        GLES20.glUniform3f(filterRowBHandle, filter.blue.r, filter.blue.g, filter.blue.b)
+        GLES20.glUniform3f(filterOffsetHandle, filterOffset.r, filterOffset.g, filterOffset.b)
 
         VERTICES.position(0)
         GLES20.glVertexAttribPointer(positionHandle, 2, GLES20.GL_FLOAT, false, 16, VERTICES)
@@ -568,13 +580,26 @@ class PersistentVideoRenderer {
 
         private const val FRAGMENT_SHADER = """
             #extension GL_OES_EGL_image_external : require
+            #ifdef GL_FRAGMENT_PRECISION_HIGH
+            precision highp float;
+            #else
             precision mediump float;
+            #endif
             varying vec2 vTexCoord;
             uniform samplerExternalOES sTexture;
-            uniform float uGamma;
+            uniform vec3 uFilterR;
+            uniform vec3 uFilterG;
+            uniform vec3 uFilterB;
+            uniform vec3 uFilterOffset;
             void main() {
                 vec4 color = texture2D(sTexture, vTexCoord);
-                gl_FragColor = vec4(color.rgb * uGamma, color.a);
+                vec3 rgb = color.rgb;
+                vec3 filtered = vec3(
+                    dot(uFilterR, rgb),
+                    dot(uFilterG, rgb),
+                    dot(uFilterB, rgb)
+                ) + uFilterOffset;
+                gl_FragColor = vec4(filtered, color.a);
             }
         """
     }
