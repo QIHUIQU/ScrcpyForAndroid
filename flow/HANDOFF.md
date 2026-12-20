@@ -2,6 +2,15 @@
 
 > 新窗口/新 Agent 读这一份就能开工。规范版本见 `~/.hermes/standards/PROJECT_STANDARD.md`（《长期项目创建规范》v0.3）。本项目四份核心文档：`flow/VISION.md`、`flow/进展.md`（PROGRESS）、`flow/踩坑记录.md`（PITFALLS）、`flow/CURRENT_STATE.md`。
 
+## 0. 当前接手（2026-12-20 · Round20 候选，待真机）
+
+- 当前分支：`feat/round20-filter-20261220`，HEAD `f8bab72bb2fe3df08458cd830b25cc716b990798`；独立包名 `io.github.qihui.scrcpyforandroid.round20`，与 v16.2 共存。
+- 状态：代码合并、独立只读复核阻断项已修、clean 构建与 26 套件 159 例通过；**`adb devices` 当前为空，未装 Paper 7，未做任何真机验证**。
+- 产出：`/Users/qifam/Documents/scrcpy-port-artifacts/findings-20261220-round20/`（`ScrcpyForAndroid-Round20-arm64-debug.apk`，SHA256 `34acf5534a608b86f1dcf52e21a8cf0d79d8695c45b32c74ac18811c209008e6`，38,914,311 B，README/build-verification 同目录）。
+- 本轮内容：InkPilot 同款显示滤镜（4 模式+对比度/明暗分界/反色）；画面适配 FIT/EXPAND/CROP/PIXEL + 只看画面；B1 熄屏 60s `KEYCODE_SLEEP`（带 wake lock 与发送前复核）；B3 `gateway` 别名；P1 `wm size` 所有权状态机 + B4 「分辨率」按钮；P0 独立 mic helper（API 33+、前台麦克风服务、不改 stock server）。
+- 接手动作：设备接入后安装候选 → 启动 → 抓 `adb -s T2327BCZ0030 logcat` → 按 `findings-20261220-round20/README.md` 真机验收；P0 需平板授予录音权限且被控端 Android 13+。完整细节见 `flow/进展.md` 顶部第20轮与 `flow/踩坑记录.md` 顶部。
+- 注意：v16.2 原包 `io.github.miuzarte.scrcpyforandroid` 在 Paper 7 上未被替换；安装 Round20 不要卸旧包。R17 错误包 `top.eiyooooo.easycontrol.app` 仍在设备上，与本项目无关。
+
 ## 1. 项目用途 / 适用规范 / 永久约束 / 当前范围
 
 - 用途：把 EasyControl 在 e-ink 平板 + 国产手机上的能力移植并修到 ScrcpyForAndroid 远控客户端；控制端 PAPER_7（`10.0.0.237:5555`，USB `T2327BCZ0030`），被控端 vivo V2436A（`10.0.0.232:7777`）。

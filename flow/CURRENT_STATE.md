@@ -1,14 +1,16 @@
 # 当前回顾（CURRENT_STATE）— ScrcpyForAndroid × EasyControl E-Ink 移植
 
-- 最后更新：2026-10-15 PDT（设备时间 CST）
-- 当前阶段：**v16.2 候选 `7d08d716…`（崩溃恢复「直达全屏远控画面」+ 如实到达信号）已产出并已装控制端；活跃会话崩溃→自动回全屏页、连续两次崩溃、无会话崩溃→只主界面不重连、真实上滑划掉→不拉起，全部真机实测；未授权仅只读复核并引用历史 P23.1**
-- 分支：`feat/eink-port-20261013`；本轮接手 HEAD `d385b18`；本轮修复见 `flow/round19-crash-recovery.md`
-- 主要阻碍：**无真阻塞**。唯一待用户决定项 = 产品是否采纳「无障碍手势自动关闭崩溃弹窗」（任务 B 探针已证可行，改动已撤回，见 `findings-20261015-round19/probe/`）；被控端解锁依赖用户自己的 PIN/手表信任，操作员不代输凭据。
-- 交付实际根：/Users/qifam/Documents/scrcpy-port-artifacts/；文中artifacts/为该外部目录简称，不是项目内子目录。
-- 接手者先读：`flow/进展.md`（顶部第19轮交接 → 第16轮…）→ `flow/round19-crash-recovery.md` → `flow/踩坑记录.md`（顶部 round19 + 纪律）→ `flow/CURRENT_STATE.md`（本文件）→ `flow/VISION.md` → `artifacts/BUILD-INFO.md` + `artifacts/验收清单.md`（P23 为当前入口）
-- 最容易继续的一项：控制端已装 v16.2（`7d08d716…`，回读一致）；请用户按 `验收清单.md` P23 复验「活跃会话崩溃→自动回全屏远控画面」。
+- 最后更新：2026-12-20 09:06 PST
+- 当前阶段：**Round20 候选已构建（`feat/round20-filter-20261220` @ `f8bab72…`，独立包名 `io.github.qihui.scrcpyforandroid.round20`），clean 构建 + 26 套件 159 例通过；设备离线，未装 Paper 7、未真机验证**
+- 分支：`feat/round20-filter-20261220`；上一阶段 v16.2 稳定分支为 `feat/eink-port-20261013`（原包 `io.github.miuzarte.scrcpyforandroid` 仍在设备上未动）
+- 主要阻碍：`adb devices` 为空（2026-12-20 09:06 PST）；需用户接入 Paper 7 `T2327BCZ0030` 后才能安装与真机验收。P0 helper 还依赖被控端 Android 13+、平板录音权限与 microphone 前台服务。
+- 交付实际根：/Users/qifam/Documents/scrcpy-port-artifacts/；Round20 对照 `findings-20261220-round20/README.md`（APK SHA256 `34acf553…`）
+- 接手者先读：`flow/进展.md`（顶部第20轮交接）→ `flow/踩坑记录.md`（顶部 Round20）→ `flow/HANDOFF.md` 第 0 节 → 本文件 → `flow/VISION.md`
+- 最容易继续的一项：设备上线后安装 Round20 候选 → 启动 → 抓 logcat → 按 `findings-20261220-round20/README.md` 验证滤镜/画面适配、B1、B3、P1/B4、P0。
 
 ## 逐项回应愿景
+
+> 下表为 2026-10-15 v16.2 阶段快照；Round20 候选（滤镜/画面适配/P0/B1/B3/P1/B4）另有验证记录，见 `flow/进展.md` 顶部第20轮，真机项全部待验证。
 
 | 愿景编号 | 目标 | 当前状态 | 事实或证据 | 尚存差距 | 下一步 |
 |---|---|---|---|---|---|
