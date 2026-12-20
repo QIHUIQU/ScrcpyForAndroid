@@ -17,6 +17,7 @@ import io.github.miuzarte.scrcpyforandroid.services.keepalive.RecoveryIntent
 import io.github.miuzarte.scrcpyforandroid.services.recovery.RecoveryWatchdogService
 import io.github.miuzarte.scrcpyforandroid.scrcpy.Scrcpy
 import io.github.miuzarte.scrcpyforandroid.services.AppRuntime
+import io.github.miuzarte.scrcpyforandroid.services.UnlockJumpController
 import io.github.miuzarte.scrcpyforandroid.storage.Storage
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -389,6 +390,7 @@ object NativeCoreFacade {
             RecoveryWatchdogService.disarm(AppRuntime.context)
         }
         ControlledLockWakeController.resetEpisode("session_stopped")
+        UnlockJumpController.onSessionStopped()
         controller.releaseAll()
         scrcpyRef = null
         recordingSurfaceAttached = false

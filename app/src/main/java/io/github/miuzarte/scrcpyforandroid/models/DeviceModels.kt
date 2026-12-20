@@ -1,11 +1,16 @@
 package io.github.miuzarte.scrcpyforandroid.models
 
+import android.content.Context
+import android.net.ConnectivityManager
+import android.net.wifi.WifiManager
 import android.os.Parcelable
 import io.github.miuzarte.scrcpyforandroid.constants.Defaults
+import io.github.miuzarte.scrcpyforandroid.services.AppRuntime
 import io.github.miuzarte.scrcpyforandroid.storage.ScrcpyOptions
 import kotlinx.parcelize.Parcelize
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
+import java.net.Inet4Address
 
 /**
  * 设备连接类型枚举
@@ -377,10 +382,16 @@ data class ConnectionTarget(
         /**
          * 从字符串解析连接目标
          * 支持格式:
-         * - LAN: host:port, [host]:port
+         * - LAN: host:port, [host]:port；host 为别名 gateway / netAddress（忽略大小写）时
+         *   解析为当前网络 DHCP 网关（取不到则保留字面量，行为与旧版一致）
          * - USB: usb:0x{VID}/0x{PID}#{deviceId}
+         *
+         * @param gatewayHost 网关地址提供者（测试注入；默认读系统 DHCP 网关）
          */
-        fun unmarshalFrom(s: String): ConnectionTarget? {
+        fun unmarshalFrom(
+            s: String,
+            gatewayHost: () -> String? = ::androidGatewayHost,
+        ): ConnectionTarget? {
             val input = s.trim()
 
             // 检测 USB 格式
@@ -389,8 +400,13 @@ data class ConnectionTarget(
             }
 
             // 解析 LAN 格式
-            return parseLanTarget(input)
+            return parseLanTarget(input, gatewayHost)
         }
+
+        private val GATEWAY_ALIASES = setOf("gateway", "netaddress")
+
+        /** `gateway` / `netAddress` 地址别名（忽略大小写）。 */
+        fun isGatewayAlias(host: String): Boolean = host.trim().lowercase() in GATEWAY_ALIASES
 
         /**
          * 解析 USB 连接目标
@@ -430,7 +446,7 @@ data class ConnectionTarget(
          * 解析 LAN 连接目标
          * 格式: host:port, [host]:port
          */
-        private fun parseLanTarget(input: String): ConnectionTarget? {
+        private fun parseLanTarget(input: String, gatewayHost: () -> String?): ConnectionTarget? {
             val host: String
             val port: Int
 
@@ -457,12 +473,34 @@ data class ConnectionTarget(
                 }
             }
 
+            val resolvedHost = if (isGatewayAlias(host)) gatewayHost() ?: host else host
+
             return ConnectionTarget(
-                host = host,
+                host = resolvedHost,
                 port = port,
                 deviceId = null,
                 connectionType = DeviceConnectionType.LAN,
             )
         }
     }
+}
+
+/** 系统当前网络的 DHCP 网关（IPv4）；无网络/无权限/未初始化 ⇒ null（调用方保留别名原样）。 */
+private fun androidGatewayHost(): String? = runCatching {
+    val context = AppRuntime.context.applicationContext
+    val connectivity = context.getSystemService(Context.CONNECTIVITY_SERVICE) as? ConnectivityManager
+    val gateway = connectivity?.activeNetwork?.let { connectivity.getLinkProperties(it) }
+        ?.routes
+        ?.firstOrNull { it.isDefaultRoute && it.gateway is Inet4Address }
+        ?.gateway?.hostAddress
+        ?.takeUnless { it == "0.0.0.0" }
+    gateway ?: wifiDhcpGateway(context)
+}.getOrNull()
+
+@Suppress("DEPRECATION")
+private fun wifiDhcpGateway(context: Context): String? {
+    val wifi = context.getSystemService(Context.WIFI_SERVICE) as? WifiManager ?: return null
+    val gateway = wifi.dhcpInfo?.gateway ?: 0
+    if (gateway == 0) return null
+    return "${gateway and 0xff}.${gateway shr 8 and 0xff}.${gateway shr 16 and 0xff}.${gateway shr 24 and 0xff}"
 }

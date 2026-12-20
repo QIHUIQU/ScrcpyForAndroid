@@ -229,6 +229,10 @@ class AppSettings(context: Context): Settings(context, "AppSettings") {
             booleanPreferencesKey("realtime_clipboard_sync_to_device"),
             true,
         )
+        val AUTO_DISPLAY_RESOLUTION = Pair(
+            booleanPreferencesKey("auto_display_resolution"),
+            false,
+        )
 
         // Fullscreen
         val FULLSCREEN_CONTROL_IGNORE_SYSTEM_ROTATION_LOCK = Pair(
@@ -438,6 +442,7 @@ class AppSettings(context: Context): Settings(context, "AppSettings") {
         val previewCardOnTop: Boolean,
         val devicePreviewCardHeightDp: Int,
         val realtimeClipboardSyncToDevice: Boolean,
+        val autoDisplayResolution: Boolean,
 
         // Fullscreen
         val fullscreenControlIgnoreSystemRotationLock: Boolean,
@@ -544,6 +549,7 @@ class AppSettings(context: Context): Settings(context, "AppSettings") {
         bundleField(PREVIEW_CARD_ON_TOP) { it.previewCardOnTop },
         bundleField(DEVICE_PREVIEW_CARD_HEIGHT_DP) { it.devicePreviewCardHeightDp },
         bundleField(REALTIME_CLIPBOARD_SYNC_TO_DEVICE) { it.realtimeClipboardSyncToDevice },
+        bundleField(AUTO_DISPLAY_RESOLUTION) { it.autoDisplayResolution },
 
         // Fullscreen
         bundleField(FULLSCREEN_CONTROL_IGNORE_SYSTEM_ROTATION_LOCK) { it.fullscreenControlIgnoreSystemRotationLock },
@@ -631,6 +637,7 @@ class AppSettings(context: Context): Settings(context, "AppSettings") {
         previewCardOnTop = preferences.read(PREVIEW_CARD_ON_TOP),
         devicePreviewCardHeightDp = preferences.read(DEVICE_PREVIEW_CARD_HEIGHT_DP),
         realtimeClipboardSyncToDevice = preferences.read(REALTIME_CLIPBOARD_SYNC_TO_DEVICE),
+        autoDisplayResolution = preferences.read(AUTO_DISPLAY_RESOLUTION),
 
         // Fullscreen
         fullscreenControlIgnoreSystemRotationLock =
