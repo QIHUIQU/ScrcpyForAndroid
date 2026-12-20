@@ -56,11 +56,11 @@ android {
     }
 
     defaultConfig {
-        applicationId = "io.github.miuzarte.scrcpyforandroid"
+        applicationId = "io.github.qihui.scrcpyforandroid.round20"
         minSdk = 26
         targetSdk = 37
-        versionCode = 52
-        versionName = "0.7.0"
+        versionCode = 1
+        versionName = "0.7.0-r20"
 
         externalNativeBuild {
             cmake {
