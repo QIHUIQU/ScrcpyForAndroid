@@ -1,7 +1,7 @@
 # 当前回顾（CURRENT_STATE）— ScrcpyForAndroid × EasyControl E-Ink 移植
 
 - 最后更新：2026-12-20 09:06 PST
-- 当前阶段：**Round20 候选已构建（`feat/round20-filter-20261220` @ `f8bab72…`，独立包名 `io.github.qihui.scrcpyforandroid.round20`），clean 构建 + 26 套件 159 例通过；设备离线，未装 Paper 7、未真机验证**
+- 当前阶段：**Round20 候选已构建（`feat/round20-filter-20261220`，代码 `f8bab72…`，独立包名 `io.github.qihui.scrcpyforandroid.round20`），clean 构建 + 26 套件 159 例通过；设备离线，未装 Paper 7、未真机验证**
 - 分支：`feat/round20-filter-20261220`；上一阶段 v16.2 稳定分支为 `feat/eink-port-20261013`（原包 `io.github.miuzarte.scrcpyforandroid` 仍在设备上未动）
 - 主要阻碍：`adb devices` 为空（2026-12-20 09:06 PST）；需用户接入 Paper 7 `T2327BCZ0030` 后才能安装与真机验收。P0 helper 还依赖被控端 Android 13+、平板录音权限与 microphone 前台服务。
 - 交付实际根：/Users/qifam/Documents/scrcpy-port-artifacts/；Round20 对照 `findings-20261220-round20/README.md`（APK SHA256 `34acf553…`）
