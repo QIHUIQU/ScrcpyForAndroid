@@ -146,6 +146,11 @@ class AppSettings(context: Context): Settings(context, "AppSettings") {
             booleanPreferencesKey("low_latency"),
             false,
         )
+        // P0: 平板麦克风注入被控端（独立 helper 进程，默认关闭，需显式开启 + 录音权限）
+        val MIC_INJECTION_ENABLED = Pair(
+            booleanPreferencesKey("mic_injection_enabled"),
+            false,
+        )
         val DOWNSIZE_ON_DECODE_ERROR = Pair(
             booleanPreferencesKey("downsize_on_decode_error"),
             true,
@@ -420,6 +425,7 @@ class AppSettings(context: Context): Settings(context, "AppSettings") {
 
         // Scrcpy
         val lowLatency: Boolean,
+        val micInjectionEnabled: Boolean,
         val downsizeOnDecodeError: Boolean,
         val filterEnabled: Boolean,
         val filterMode: String,
@@ -527,6 +533,7 @@ class AppSettings(context: Context): Settings(context, "AppSettings") {
 
         // Scrcpy
         bundleField(LOW_LATENCY) { it.lowLatency },
+        bundleField(MIC_INJECTION_ENABLED) { it.micInjectionEnabled },
         bundleField(DOWNSIZE_ON_DECODE_ERROR) { it.downsizeOnDecodeError },
         bundleField(DISPLAY_FILTER_ENABLED) { it.filterEnabled },
         bundleField(DISPLAY_FILTER_MODE) { it.filterMode },
@@ -615,6 +622,7 @@ class AppSettings(context: Context): Settings(context, "AppSettings") {
 
         // Scrcpy
         lowLatency = preferences.read(LOW_LATENCY),
+        micInjectionEnabled = preferences.read(MIC_INJECTION_ENABLED),
         downsizeOnDecodeError = preferences.read(DOWNSIZE_ON_DECODE_ERROR),
         filterEnabled = preferences.read(DISPLAY_FILTER_ENABLED),
         filterMode = preferences.read(DISPLAY_FILTER_MODE),

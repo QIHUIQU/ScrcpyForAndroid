@@ -276,6 +276,7 @@ fun MainScreen() {
         serverVersion = customServerVersion,
         serverRemotePath = serverRemotePath,
         lowLatency = lowLatency,
+        micInjectionEnabled = asBundle.micInjectionEnabled,
     )
 
     val session = remember(appContext) { AppRuntime.obtainSession(sessionConfig) }
