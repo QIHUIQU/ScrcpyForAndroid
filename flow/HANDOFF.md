@@ -2,14 +2,14 @@
 
 > 新窗口/新 Agent 读这一份就能开工。规范版本见 `~/.hermes/standards/PROJECT_STANDARD.md`（《长期项目创建规范》v0.3）。本项目四份核心文档：`flow/VISION.md`、`flow/进展.md`（PROGRESS）、`flow/踩坑记录.md`（PITFALLS）、`flow/CURRENT_STATE.md`。
 
-## 0. 当前接手（2026-12-20 · Round20 候选，待真机）
+## 0. 当前接手（2026-12-22 · Round21 候选，未装真机）
 
-- 当前分支：`feat/round20-filter-20261220`，代码提交 `f8bab72bb2fe3df08458cd830b25cc716b990798`（其后 docs 提交 `7566f94`）；独立包名 `io.github.qihui.scrcpyforandroid.round20`，与 v16.2 共存。
-- 状态：代码合并、独立只读复核阻断项已修、clean 构建与 26 套件 159 例通过；2026-12-22 05:13 PST 已装 Paper 7（`T2327BCZ0030`）并启动冒烟通过（MD5 回读一致、FATAL 0），**尚缺被控手机，未做实际串流/功能真机验收**。
-- 产出：`/Users/qifam/Documents/scrcpy-port-artifacts/findings-20261220-round20/`（`ScrcpyForAndroid-Round20-arm64-debug.apk`，SHA256 `34acf5534a608b86f1dcf52e21a8cf0d79d8695c45b32c74ac18811c209008e6`，38,914,311 B，README/build-verification 同目录）。
-- 本轮内容：InkPilot 同款显示滤镜（4 模式+对比度/明暗分界/反色）；画面适配 FIT/EXPAND/CROP/PIXEL + 只看画面；B1 熄屏 60s `KEYCODE_SLEEP`（带 wake lock 与发送前复核）；B3 `gateway` 别名；P1 `wm size` 所有权状态机 + B4 「分辨率」按钮；P0 独立 mic helper（API 33+、前台麦克风服务、不改 stock server）。
-- 接手动作：设备接入后安装候选 → 启动 → 抓 `adb -s T2327BCZ0030 logcat` → 按 `findings-20261220-round20/README.md` 真机验收；P0 需平板授予录音权限且被控端 Android 13+。完整细节见 `flow/进展.md` 顶部第20轮与 `flow/踩坑记录.md` 顶部。
-- 注意：v16.2 原包 `io.github.miuzarte.scrcpyforandroid` 在 Paper 7 上未被替换；安装 Round20 不要卸旧包。R17 错误包 `top.eiyooooo.easycontrol.app` 仍在设备上，与本项目无关。
+- 当前分支：`feat/round20-filter-20261220`；代码提交 `04a27adc958e88190a55fbd1a4767233ef4d0f75`（合并 `8a5e02f`/`515e052`、修复 `10e01b8`/`04a27ad`）。独立包名 `io.github.qihui.scrcpyforandroid.round20`，与 v16.2 原包共存。
+- 状态：**代码合并、两次 clean 构建、26 套件 170 例全过；候选 APK 已产出，当前 `adb devices` 为空，未安装 Paper 7，双机真机验收未做**。此前 Round20 于 2026-12-22 05:13 PST 装过 Paper 7 并启动冒烟通过（见 `findings-20261220-round20/README.md`）。
+- 产出：`/Users/qifam/Documents/scrcpy-port-artifacts/findings-20261222-round21/`（`ScrcpyForAndroid-Round21-arm64-debug.apk`，SHA256 `2e873dfe632f45767b76572638478585b006d5f816656bfd52f119ec1d7da266`，38,967,091 B；`README.md` / `build-verification.txt` / `SHA256.txt` 同目录）。
+- 本轮内容：自动适配默认开启且目标=控制端实际屏幕像素（Paper7 768×1024）+ 四档预设/自定义宽高（100–8192）+ 七档 `wm density` 界面缩放（0.7–1.3，1.0 恢复原密度）；`wm size`/`wm density` 基线持久化、回读、失败回滚、外部 override 防护、重启陈旧记录恢复；控制端熄屏/锁屏立即恢复基线，真解锁重新应用（B1 60 秒休眠定时器保持独立）；特殊地址严格易控车机语法 `*gateway*:5555`、`*netAddress*.1:5555`，删除旧裸别名特判，无网络/非法格式明确失败提示。
+- 接手动作：接入 Paper7 `T2327BCZ0030` 与被控手机后安装 Round21 候选 → 启动 → 抓 logcat → 按 `findings-20261222-round21/README.md` 双机验收；先备份两台设备原始 `wm size`/`wm density`。注意旧 `io.github.miuzarte.scrcpyforandroid` 不得卸载；如自动切换分辨率开关显示关闭，先打开一次。
+- 未验证：自动适配/自定义分辨率/七档密度/锁屏联动/特殊地址连接的真机行为；Round20 未验项（滤镜、四模式、只看画面、P0、B1、B3、P1/B4）仍需双机实测。
 
 ## 1. 项目用途 / 适用规范 / 永久约束 / 当前范围
 
