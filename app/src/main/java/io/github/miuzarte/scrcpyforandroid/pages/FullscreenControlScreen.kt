@@ -435,6 +435,17 @@ fun FullscreenControlScreen(
                 }
             }
 
+            override fun handleStopCast() {
+                taskScope.launch {
+                    val stopped = runCatching { scrcpy.stop() }
+                        .onFailure { error ->
+                            Log.w("FullscreenControlPage", "stop cast failed", error)
+                        }
+                        .getOrDefault(false)
+                    if (stopped) AppRuntime.snackbar(R.string.vm_scrcpy_stopped)
+                }
+            }
+
             override fun handleAppTransfer() {
                 if (NativeCoreFacade.isAppTransferSession()) {
                     AppRuntime.snackbar(R.string.fullscreen_transfer_to_mirror_reconnecting)

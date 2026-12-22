@@ -57,6 +57,10 @@ private class RecordingHost: VirtualButtonHost {
     override fun handleResolution() {
         calls += "resolution"
     }
+
+    override fun handleStopCast() {
+        calls += "stopCast"
+    }
 }
 
 /**
@@ -116,6 +120,10 @@ class VirtualButtonActionsTest {
         val (outside, more) = VirtualButtonActions.splitLayout(items)
         assertFalse(exitFullscreen in outside)
         assertTrue(exitFullscreen in more)
+        // 停止投屏是用户显式要求的新快捷按钮，旧布局升级后直接出现在停靠栏
+        val stopCast = items.firstOrNull { it.action == VirtualButtonAction.STOP_CAST }
+        assertEquals(true, stopCast?.showOutside)
+        assertTrue(VirtualButtonAction.STOP_CAST in outside)
     }
 
     @Test
@@ -219,6 +227,7 @@ class VirtualButtonActionsTest {
             VirtualButtonAction.APP_TRANSFER to "appTransfer",
             VirtualButtonAction.VD_RESOLUTION to "vdResolution",
             VirtualButtonAction.RESOLUTION to "resolution",
+            VirtualButtonAction.STOP_CAST to "stopCast",
         )
 
         expected.forEach { (action, callback) ->

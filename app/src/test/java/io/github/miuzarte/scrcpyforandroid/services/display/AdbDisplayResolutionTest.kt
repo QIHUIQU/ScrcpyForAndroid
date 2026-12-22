@@ -218,6 +218,26 @@ class AdbDisplayResolutionTest {
         assertEquals(237, AdbDisplayResolution.desiredDensityOverride(baselineSize, baselineDensity, portrait, Zoom.Z130))
         assertEquals(546, AdbDisplayResolution.desiredDensityOverride(baselineSize, baselineDensity, portrait, Zoom.Z300))
         assertEquals(91, AdbDisplayResolution.desiredDensityOverride(baselineSize, baselineDensity, portrait, Zoom.Z050))
+
+        // An existing target-size override (e.g. leftover from a killed session) must not become the
+        // density baseline; physical size/density still determine the fit-aware standard.
+        val pollutedSize = SizeState(Size(2200, 2480), Size(768, 1024))
+        val pollutedDensity = DensityState(520, 676)
+        assertEquals(182, AdbDisplayResolution.standardDensity(pollutedSize, pollutedDensity, portrait))
+        assertEquals(91, AdbDisplayResolution.desiredDensityOverride(
+            pollutedSize, pollutedDensity, portrait, Zoom.Z050,
+        ))
+
+        val alreadySized = AdbDisplayResolution.arm(
+            pollutedSize,
+            Preset.AUTO,
+            target = portrait,
+            zoom = Zoom.Z050,
+            densityBaseline = pollutedDensity,
+        )!!
+        assertFalse(alreadySized.sizeManaged)
+        assertEquals(portrait, alreadySized.target)
+        assertEquals(listOf("wm density 91"), AdbDisplayResolution.applyCommands(alreadySized))
     }
 
     @Test
@@ -252,7 +272,7 @@ class AdbDisplayResolutionTest {
         assertEquals(Size(1600, 1000), owned.target)
         assertEquals(density, owned.densityBaseline)
         assertEquals(
-            listOf("wm size 1600x1000", "wm density 577"),
+            listOf("wm size 1600x1000", "wm density 506"),
             AdbDisplayResolution.applyCommands(owned),
         )
         // Baseline original overrides are written back, not reset

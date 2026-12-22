@@ -308,10 +308,6 @@ object NativeCoreFacade {
         packetCount = 0
         renderer.setDisplayFilter(Storage.appSettings.bundleState.value.displayFilter.matrix())
         setVideoScale(Storage.appSettings.bundleState.value.videoScale)
-        withContext(Dispatchers.IO) {
-            runCatching { AdbDisplayResolutionController.onSessionStarted() }
-                .onFailure { Log.w(TAG, "display resolution onSessionStarted failed", it) }
-        }
         PaymentBlackoutCoordinator.onSessionStarted()
         // 崩溃自愈: 持久记录本次活跃会话目标 (进程若崩溃, 恢复时复用既有连接/启动路径重连)
         AppRuntime.currentConnectionTarget?.let { target ->

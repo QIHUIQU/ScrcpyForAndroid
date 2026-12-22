@@ -38,6 +38,7 @@ object AdbDisplayResolutionController {
     private const val K_TARGET_W = "target_w"
     private const val K_TARGET_H = "target_h"
     private const val K_ZOOM = "zoom"
+    private const val K_SIZE_MANAGED = "size_managed"
     private const val K_DENS_PHYS = "dens_phys"
     private const val K_DENS_OVR = "dens_ovr"
 
@@ -412,7 +413,8 @@ object AdbDisplayResolutionController {
             clearLocked()
             return RestoreResult.RELEASED_EXTERNAL
         }
-        val needSize = active.target != null && before.override != active.baseline.override
+        val needSize = active.sizeManaged && active.target != null &&
+            before.override != active.baseline.override
         val needDensity = AdbDisplayResolution.densityManaged(active) &&
             beforeDensity.override != active.densityBaseline.override
         if (!needSize && !needDensity) {
@@ -549,9 +551,14 @@ object AdbDisplayResolutionController {
         val targetW = p.getInt(K_TARGET_W, -1)
         val targetH = p.getInt(K_TARGET_H, -1)
         val target = when {
+            !p.contains(K_TARGET_W) -> preset.size // 旧版本记录没有 target 字段
             targetW > 0 && targetH > 0 -> Size(targetW, targetH)
-            targetW == -1 && targetH == -1 -> preset.size // 旧版本记录没有 target 字段
             else -> null
+        }
+        val sizeManaged = if (p.contains(K_SIZE_MANAGED)) {
+            p.getBoolean(K_SIZE_MANAGED, false)
+        } else {
+            target != null
         }
         val zoom = runCatching { Zoom.valueOf(p.getString(K_ZOOM, Zoom.DEFAULT.name)!!) }
             .getOrDefault(Zoom.DEFAULT)
@@ -565,6 +572,7 @@ object AdbDisplayResolutionController {
                 override = if (ovrW > 0 && ovrH > 0) Size(ovrW, ovrH) else null,
             ),
             target = target,
+            sizeManaged = sizeManaged,
             zoom = zoom,
             densityBaseline = AdbDisplayResolution.DensityState(
                 physical = if (densPhys > 0) densPhys else null,
@@ -582,13 +590,14 @@ object AdbDisplayResolutionController {
         p.putString(K_PHASE, owned.phase.name)
             .putString(K_DEVICE_ID, ownedDeviceId)
             .putString(K_PRESET, owned.preset.name)
+            .putString(K_ZOOM, owned.zoom.name)
+            .putBoolean(K_SIZE_MANAGED, owned.sizeManaged)
+            .putInt(K_TARGET_W, owned.target?.width ?: -1)
+            .putInt(K_TARGET_H, owned.target?.height ?: -1)
             .putInt(K_PHYS_W, owned.baseline.physical?.width ?: -1)
             .putInt(K_PHYS_H, owned.baseline.physical?.height ?: -1)
             .putInt(K_OVR_W, owned.baseline.override?.width ?: -1)
             .putInt(K_OVR_H, owned.baseline.override?.height ?: -1)
-            .putInt(K_TARGET_W, owned.target?.width ?: 0)
-            .putInt(K_TARGET_H, owned.target?.height ?: 0)
-            .putString(K_ZOOM, owned.zoom.name)
             .putInt(K_DENS_PHYS, owned.densityBaseline.physical ?: -1)
             .putInt(K_DENS_OVR, owned.densityBaseline.override ?: -1)
             .commit()

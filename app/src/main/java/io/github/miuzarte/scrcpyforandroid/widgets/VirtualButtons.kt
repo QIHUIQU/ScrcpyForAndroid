@@ -231,6 +231,14 @@ enum class VirtualButtonAction(
         behavior = VirtualButtonBehavior.HOST_ACTION,
         fullscreenOnly = true,
     ),
+    STOP_CAST(
+        id = "stop_cast",
+        titleResId = R.string.vb_stop_cast,
+        icon = Icons.Rounded.StopCircle,
+        keycode = null,
+        behavior = VirtualButtonBehavior.HOST_ACTION,
+        fullscreenOnly = true,
+    ),
     EXIT_FULLSCREEN(
         id = "exit_fullscreen",
         titleResId = R.string.vb_exit_fullscreen,
@@ -287,6 +295,9 @@ interface VirtualButtonHost {
 
     // 一键循环被控端整机分辨率预设（B4）
     fun handleResolution() = Unit
+
+    // 停止当前投屏会话（归还分辨率/密度基线并返回设备页）
+    fun handleStopCast() = Unit
 }
 
 object VirtualButtonActions {
@@ -330,7 +341,8 @@ object VirtualButtonActions {
             .map { action ->
                 VirtualButtonItem(
                     action = action,
-                    showOutside = action == VirtualButtonAction.MORE,
+                    showOutside = action == VirtualButtonAction.MORE ||
+                        action == VirtualButtonAction.STOP_CAST,
                 )
             }
         return base + missing
@@ -406,6 +418,7 @@ object VirtualButtonActions {
                 VirtualButtonAction.APP_TRANSFER -> host.handleAppTransfer()
                 VirtualButtonAction.VD_RESOLUTION -> host.handleVdResolution()
                 VirtualButtonAction.RESOLUTION -> host.handleResolution()
+                VirtualButtonAction.STOP_CAST -> host.handleStopCast()
                 // 该动作标了 HOST_ACTION 却没有分发目标: 属于接错线, 直接暴露而不是静默吞掉
                 else -> error("unhandled host action: ${action.id}")
             }

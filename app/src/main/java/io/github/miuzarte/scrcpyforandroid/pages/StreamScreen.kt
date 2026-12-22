@@ -14,6 +14,7 @@ import io.github.miuzarte.scrcpyforandroid.scrcpy.Scrcpy
 import io.github.miuzarte.scrcpyforandroid.services.AppRuntime
 import io.github.miuzarte.scrcpyforandroid.services.LocalSnackbarController
 import io.github.miuzarte.scrcpyforandroid.services.SnackbarController
+import io.github.miuzarte.scrcpyforandroid.services.display.AdbDisplayResolutionController
 import io.github.miuzarte.scrcpyforandroid.services.keepalive.CrashRecoveryPolicy
 import io.github.miuzarte.scrcpyforandroid.storage.Storage
 import io.github.miuzarte.scrcpyforandroid.ui.createThemeController
@@ -130,12 +131,15 @@ fun FullscreenControlRoute(
         scrcpy = scrcpy,
         onBack = onBack,
         onVideoSizeChanged = { width, height ->
-            activity?.requestedOrientation =
-                fullscreenRequestedOrientation(
-                    width = width,
-                    height = height,
-                    ignoreSystemRotationLock = asBundle.fullscreenControlIgnoreSystemRotationLock,
-                )
+            // auto resolution 切换前到达的旧物理尺寸不驱动控制端横竖屏，避免首连被转成横屏。
+            if (!AdbDisplayResolutionController.isStaleBaselineFrame(width, height)) {
+                activity?.requestedOrientation =
+                    fullscreenRequestedOrientation(
+                        width = width,
+                        height = height,
+                        ignoreSystemRotationLock = asBundle.fullscreenControlIgnoreSystemRotationLock,
+                    )
+            }
         },
     )
 }

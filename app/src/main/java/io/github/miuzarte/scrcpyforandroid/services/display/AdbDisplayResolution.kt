@@ -74,6 +74,7 @@ object AdbDisplayResolution {
         val preset: Preset = Preset.NATIVE,
         val baseline: SizeState = SizeState(null, null),
         val target: Size? = preset.size,
+        val sizeManaged: Boolean = target != null,
         val zoom: Zoom = Zoom.Z100,
         val densityBaseline: DensityState = DensityState(null, null),
     ) {
@@ -143,8 +144,11 @@ object AdbDisplayResolution {
         baselineDensity: DensityState,
         target: Size?,
     ): Int? {
-        val base = baselineDensity.effective ?: return null
-        val screen = baselineSize.effective ?: return base
+        // 目标分辨率下的标准密度以物理屏为参照，避免被旧会话残留的 override 带偏。
+        val base = (if (target == null) baselineDensity.effective else baselineDensity.physical ?: baselineDensity.effective)
+            ?: return null
+        val screen = (if (target == null) baselineSize.effective else baselineSize.physical ?: baselineSize.effective)
+            ?: return base
         val targetSize = target ?: return base
         val baseShort = minOf(screen.width, screen.height)
         val targetShort = minOf(targetSize.width, targetSize.height)
@@ -205,16 +209,16 @@ object AdbDisplayResolution {
     ): Owned? {
         if (current.physical == null) return null
         val needSize = target != null && current.effective != target
-        val effectiveTarget = if (needSize) target else null
         val baseDensity = densityBaseline.takeIf { it.effective != null } ?: DensityState(null, null)
         val densityNeed = baseDensity.effective != null &&
-            desiredDensityOverride(current, baseDensity, effectiveTarget, zoom) != baseDensity.override
-        if (effectiveTarget == null && !densityNeed) return null
+            desiredDensityOverride(current, baseDensity, target, zoom) != baseDensity.override
+        if (!needSize && !densityNeed) return null
         return Owned(
             phase = Phase.ARMED,
             preset = preset,
             baseline = current,
-            target = effectiveTarget,
+            target = target,
+            sizeManaged = needSize,
             zoom = zoom,
             densityBaseline = baseDensity,
         )
@@ -224,7 +228,7 @@ object AdbDisplayResolution {
 
     fun applyCommands(owned: Owned): List<String> {
         val commands = mutableListOf<String>()
-        owned.target?.let { commands += "wm size $it" }
+        if (owned.sizeManaged) owned.target?.let { commands += "wm size $it" }
         val baseline = owned.densityBaseline
         if (baseline.effective != null) {
             val desired = desiredDensity(owned)
@@ -238,7 +242,7 @@ object AdbDisplayResolution {
      * 等显示尺寸变更后的新视频包即可；不要把它误判为目标不支持而降级 max_size。
      */
     fun isStaleBaselineFrame(owned: Owned, width: Int, height: Int): Boolean {
-        if (owned.phase != Phase.APPLIED) return false
+        if (owned.phase != Phase.APPLIED || !owned.sizeManaged) return false
         val target = owned.target ?: return false
         val baseline = owned.baseline.effective ?: return false
         if (baseline == target) return false
@@ -259,7 +263,7 @@ object AdbDisplayResolution {
         densityReadBack: DensityState = owned.densityBaseline,
     ): Boolean {
         if (!owned.isOwned) return false
-        val sizeOk = owned.target?.let { readBack.override == it } ?: true
+        val sizeOk = if (owned.sizeManaged) owned.target?.let { readBack.override == it } ?: true else true
         val densityOk = if (densityManaged(owned)) {
             densityReadBack.override == desiredDensity(owned)
         } else {
@@ -289,7 +293,7 @@ object AdbDisplayResolution {
         densityReadBack: DensityState = owned.densityBaseline,
         suspend: Boolean = false,
     ): Owned {
-        val sizeOk = owned.target == null || readBack.override == owned.baseline.override
+        val sizeOk = if (owned.sizeManaged) owned.target != null && readBack.override == owned.baseline.override else true
         val densityOk = !densityManaged(owned) ||
             densityReadBack.override == owned.densityBaseline.override
         return if (sizeOk && densityOk) {
@@ -301,7 +305,7 @@ object AdbDisplayResolution {
 
     /** 锁屏恢复后的基线是否仍未被外部改动（外部 override 变更不覆盖、不重新应用）。 */
     fun baselineIntact(owned: Owned, readBack: SizeState, densityReadBack: DensityState): Boolean {
-        val sizeOk = owned.target == null || readBack.override == owned.baseline.override
+        val sizeOk = if (owned.sizeManaged) owned.target != null && readBack.override == owned.baseline.override else true
         val densityOk = !densityManaged(owned) ||
             densityReadBack.override == owned.densityBaseline.override
         return sizeOk && densityOk
@@ -314,7 +318,7 @@ object AdbDisplayResolution {
         densityReadBack: DensityState,
     ): Boolean {
         if (owned.phase != Phase.APPLIED) return false
-        val sizeChanged = owned.target != null && readBack.override != owned.target
+        val sizeChanged = owned.sizeManaged && owned.target != null && readBack.override != owned.target
         val densityChanged = densityManaged(owned) &&
             densityReadBack.override != desiredDensity(owned)
         return sizeChanged || densityChanged

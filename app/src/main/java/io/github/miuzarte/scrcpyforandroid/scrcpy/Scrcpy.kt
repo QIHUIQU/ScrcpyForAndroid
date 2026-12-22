@@ -18,6 +18,7 @@ import io.github.miuzarte.scrcpyforandroid.nativecore.ScrcpyAudioPlayer
 import io.github.miuzarte.scrcpyforandroid.scrcpy.Shared.*
 import io.github.miuzarte.scrcpyforandroid.services.*
 import io.github.miuzarte.scrcpyforandroid.services.EventLogger.logEvent
+import io.github.miuzarte.scrcpyforandroid.services.display.AdbDisplayResolutionController
 import io.github.miuzarte.scrcpyforandroid.services.blackout.PaymentBlackoutCoordinator
 import io.github.miuzarte.scrcpyforandroid.storage.Storage.appSettings
 import kotlinx.coroutines.*
@@ -186,6 +187,13 @@ class Scrcpy(
             // Generate session ID
             val scid = generateScid()
             Log.d(TAG, "scid=0x${scid.toString(16)}")
+
+            // 先应用分辨率/密度，再启动 server：避免 server 先按旧尺寸建流，
+            // 首包旧尺寸触发“解码器不支持降级”，以及旧尺寸把控制端转成横屏。
+            if (options.video) {
+                runCatching { AdbDisplayResolutionController.onSessionStarted() }
+                    .onFailure { Log.w(TAG, "start(): display resolution prepare failed", it) }
+            }
 
             val serverJar = if (cfg.customServerUri.isNullOrBlank()) {
                 extractAssetToCache(serverAsset)
