@@ -242,6 +242,31 @@ class AdbDisplayResolutionTest {
     }
 
     @Test
+    fun clearingOverrideToPhysicalStillVerifies() {
+        val baselineSize = AdbDisplayResolution.SizeState(Size(2200, 2480), Size(1600, 1000))
+        val baselineDensity = AdbDisplayResolution.DensityState(520, 440)
+        val owned = AdbDisplayResolution.arm(
+            baselineSize,
+            Preset.CUSTOM,
+            target = Size(2200, 2480),
+            zoom = Zoom.Z100,
+            densityBaseline = baselineDensity,
+        )!!
+        assertEquals(
+            listOf("wm size 2200x2480", "wm density 520"),
+            AdbDisplayResolution.applyCommands(owned),
+        )
+        // 写到与物理值相同，系统会清空 override：回读 effective 仍等于目标。
+        assertTrue(
+            AdbDisplayResolution.verify(
+                owned,
+                AdbDisplayResolution.SizeState(Size(2200, 2480), null),
+                AdbDisplayResolution.DensityState(520, null),
+            ),
+        )
+    }
+
+    @Test
     fun staleBaselineFrameIsIgnoredOnlyWhileSizeChangeIsApplied() {
         val baseline = SizeState(Size(2200, 2480), null)
         val applied = AdbDisplayResolution.arm(

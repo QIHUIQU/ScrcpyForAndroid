@@ -271,9 +271,10 @@ object AdbDisplayResolution {
         densityReadBack: DensityState = owned.densityBaseline,
     ): Boolean {
         if (!owned.isOwned) return false
-        val sizeOk = if (owned.sizeManaged) owned.target?.let { readBack.override == it } ?: true else true
+        val sizeOk = if (owned.sizeManaged) owned.target?.let { readBack.effective == it } ?: true else true
         val densityOk = if (densityManaged(owned)) {
-            densityReadBack.override == desiredDensity(owned)
+            // 写到与物理值相等时 Android 会清掉 override，用 effective 比较二者等价。
+            densityReadBack.effective == desiredDensity(owned)
         } else {
             true
         }
@@ -301,9 +302,9 @@ object AdbDisplayResolution {
         densityReadBack: DensityState = owned.densityBaseline,
         suspend: Boolean = false,
     ): Owned {
-        val sizeOk = if (owned.sizeManaged) owned.target != null && readBack.override == owned.baseline.override else true
+        val sizeOk = if (owned.sizeManaged) owned.target != null && readBack.effective == owned.baseline.effective else true
         val densityOk = !densityManaged(owned) ||
-            densityReadBack.override == owned.densityBaseline.override
+            densityReadBack.effective == owned.densityBaseline.effective
         return if (sizeOk && densityOk) {
             if (suspend) owned.copy(phase = Phase.SUSPENDED) else Owned()
         } else {
@@ -313,9 +314,9 @@ object AdbDisplayResolution {
 
     /** 锁屏恢复后的基线是否仍未被外部改动（外部 override 变更不覆盖、不重新应用）。 */
     fun baselineIntact(owned: Owned, readBack: SizeState, densityReadBack: DensityState): Boolean {
-        val sizeOk = if (owned.sizeManaged) owned.target != null && readBack.override == owned.baseline.override else true
+        val sizeOk = if (owned.sizeManaged) owned.target != null && readBack.effective == owned.baseline.effective else true
         val densityOk = !densityManaged(owned) ||
-            densityReadBack.override == owned.densityBaseline.override
+            densityReadBack.effective == owned.densityBaseline.effective
         return sizeOk && densityOk
     }
 
@@ -326,9 +327,9 @@ object AdbDisplayResolution {
         densityReadBack: DensityState,
     ): Boolean {
         if (owned.phase != Phase.APPLIED) return false
-        val sizeChanged = owned.sizeManaged && owned.target != null && readBack.override != owned.target
+        val sizeChanged = owned.sizeManaged && owned.target != null && readBack.effective != owned.target
         val densityChanged = densityManaged(owned) &&
-            densityReadBack.override != desiredDensity(owned)
+            densityReadBack.effective != desiredDensity(owned)
         return sizeChanged || densityChanged
     }
 }
