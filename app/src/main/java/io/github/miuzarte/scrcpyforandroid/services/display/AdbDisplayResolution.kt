@@ -1,6 +1,5 @@
 package io.github.miuzarte.scrcpyforandroid.services.display
 
-import kotlin.math.max
 import kotlin.math.roundToInt
 
 /**
@@ -125,38 +124,20 @@ object AdbDisplayResolution {
         size.width in CUSTOM_MIN..CUSTOM_MAX && size.height in CUSTOM_MIN..CUSTOM_MAX
 
     /**
-     * 自动适配目标：保持被控端物理屏幕长宽比，缩放并旋转到与控制端屏幕一致的方向
-     * （控制端横屏 ⇒ 目标横屏；控制端竖屏 ⇒ 目标竖屏），不拉伸变形。
+     * 自动适配：采用控制端当前屏幕的实际像素尺寸（含方向），让远控端铺满画面。
+     * 分辨率比例由控制端决定；缩放滑块只改密度，不改这里的宽高比。
      */
     fun autoTarget(controlledPhysical: Size, controllerBounds: Size): Size? {
         if (controlledPhysical.width <= 0 || controlledPhysical.height <= 0) return null
         if (controllerBounds.width <= 0 || controllerBounds.height <= 0) return null
-        val phoneLong = max(controlledPhysical.width, controlledPhysical.height).toDouble()
-        val phoneShort = kotlin.math.min(controlledPhysical.width, controlledPhysical.height).toDouble()
-        val boundsLong = max(controllerBounds.width, controllerBounds.height).toDouble()
-        val boundsShort = kotlin.math.min(controllerBounds.width, controllerBounds.height).toDouble()
-        val ratio = phoneLong / phoneShort
-        val targetLong: Int
-        val targetShort: Int
-        if (boundsLong / boundsShort >= ratio) {
-            targetShort = boundsShort.roundToInt().coerceAtLeast(1)
-            targetLong = (boundsShort * ratio).roundToInt().coerceAtLeast(1)
-        } else {
-            targetLong = boundsLong.roundToInt().coerceAtLeast(1)
-            targetShort = (boundsLong / ratio).roundToInt().coerceAtLeast(1)
-        }
-        return if (controllerBounds.width >= controllerBounds.height) {
-            Size(targetLong, targetShort)
-        } else {
-            Size(targetShort, targetLong)
-        }
+        return controllerBounds
     }
 
     /** 期望的 `wm density` override；zoom=1.0 时返回基线原有 override（null 表示 reset）。 */
     fun desiredDensityOverride(baseline: DensityState, zoom: Zoom): Int? {
         val base = baseline.effective ?: return null
         if (zoom == Zoom.Z100) return baseline.override
-        return max(1, (base * zoom.scale).roundToInt())
+        return maxOf(1, (base * zoom.scale).roundToInt())
     }
 
     fun densityCommand(override: Int?): String =

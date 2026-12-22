@@ -16,6 +16,7 @@ import io.github.miuzarte.scrcpyforandroid.services.lockwake.ControlledLockTimer
 import io.github.miuzarte.scrcpyforandroid.services.lockwake.ControlledLockWakeController
 import io.github.miuzarte.scrcpyforandroid.storage.Storage
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
@@ -115,7 +116,7 @@ object UnlockJumpController {
 
     /** 控制端进入锁屏/熄屏：立即恢复本应用接管的 wm size/density 基线（与 B1 60s 计时独立）。 */
     private fun restoreResolutionOnControlLocked(source: String) {
-        pollScope.launch {
+        pollScope.launch(start = CoroutineStart.UNDISPATCHED) {
             runCatching { AdbDisplayResolutionController.onControlScreenLocked() }
                 .onSuccess { restored ->
                     if (restored) Log.i(TAG, "display resolution baseline restored ($source)")
@@ -135,7 +136,7 @@ object UnlockJumpController {
             )
             return
         }
-        pollScope.launch {
+        pollScope.launch(start = CoroutineStart.UNDISPATCHED) {
             runCatching { AdbDisplayResolutionController.onControlScreenUnlocked() }
                 .onSuccess { applied ->
                     if (applied) Log.i(TAG, "display resolution reapplied ($source)")

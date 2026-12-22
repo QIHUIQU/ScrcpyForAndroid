@@ -735,12 +735,17 @@ fun SettingsPage(
                         val currentZoom = AdbDisplayResolution.Zoom.fromScale(
                             asBundle.autoDisplayResolutionZoom,
                         )
+                        var pendingZoom by remember { mutableStateOf(currentZoom) }
+                        LaunchedEffect(asBundle.autoDisplayResolutionZoom) {
+                            pendingZoom = currentZoom
+                        }
                         ArrowSlider(
                             title = stringResource(R.string.pref_title_resolution_zoom),
                             summary = stringResource(R.string.pref_summary_resolution_zoom),
                             value = zoomLevels.indexOf(currentZoom).coerceAtLeast(0).toFloat(),
                             onValueChange = { index ->
                                 val zoom = zoomLevels[index.roundToInt().coerceIn(0, zoomLevels.lastIndex)]
+                                pendingZoom = zoom
                                 asBundle = asBundleLatest.copy(autoDisplayResolutionZoom = zoom.scale)
                             },
                             valueRange = 0f..6f,
@@ -755,7 +760,10 @@ fun SettingsPage(
                             inputValueRange = 0.7f..1.3f,
                             // 拖动过程只选档，松手才提交并写 ADB
                             onValueChangeFinished = {
-                                commitResolution(asBundleLatest, true)
+                                commitResolution(
+                                    asBundleLatest.copy(autoDisplayResolutionZoom = pendingZoom.scale),
+                                    true,
+                                )
                             },
                             onInputConfirm = { input ->
                                 input.toFloatOrNull()?.let { scale ->

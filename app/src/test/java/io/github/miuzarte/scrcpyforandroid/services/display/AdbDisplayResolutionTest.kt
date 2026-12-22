@@ -168,28 +168,13 @@ class AdbDisplayResolutionTest {
     }
 
     @Test
-    fun autoTargetFollowsControllerOrientationAndKeepsAspectRatio() {
-        val controlled = Size(1080, 2400) // 20:9
-
-        // Landscape tablet: width is the long edge, height = 2560 * 1080 / 2400 = 1152
-        val landscape = AdbDisplayResolution.autoTarget(controlled, Size(2560, 1600))!!
-        assertEquals(Size(2560, 1152), landscape)
-        assertEquals(2560, landscape.width)
-        assertTrue(landscape.width > landscape.height)
-
-        // Portrait tablet: same aspect ratio, rotated to portrait
-        val portrait = AdbDisplayResolution.autoTarget(controlled, Size(1600, 2560))!!
-        assertEquals(Size(1152, 2560), portrait)
-        assertTrue(portrait.height > portrait.width)
-
-        // Width-limited controller bounds (16:10) keep 20:9 ratio, no stretching
-        assertEquals(Size(1600, 720), AdbDisplayResolution.autoTarget(controlled, Size(1600, 1000)))
-
-        // Controlled device orientation does not leak into target orientation
-        assertEquals(Size(2560, 1152), AdbDisplayResolution.autoTarget(Size(2400, 1080), Size(2560, 1600)))
-
+    fun autoTargetUsesControllerScreenSize() {
+        // 自动适配 = 控制端实际屏幕像素（含方向）；缩放只改密度，不改宽高比
+        assertEquals(Size(768, 1024), AdbDisplayResolution.autoTarget(Size(1080, 2400), Size(768, 1024)))
+        assertEquals(Size(2560, 1600), AdbDisplayResolution.autoTarget(Size(1080, 2400), Size(2560, 1600)))
+        assertEquals(Size(1600, 2560), AdbDisplayResolution.autoTarget(Size(2400, 1080), Size(1600, 2560)))
         assertNull(AdbDisplayResolution.autoTarget(Size(0, 2400), Size(1600, 1000)))
-        assertNull(AdbDisplayResolution.autoTarget(controlled, Size(0, 0)))
+        assertNull(AdbDisplayResolution.autoTarget(Size(1080, 2400), Size(0, 0)))
     }
 
     @Test
