@@ -47,15 +47,15 @@ object AdbDisplayResolution {
     /** 全屏快捷按钮保持原有四档循环（不把自动/自定义卷进去，也不丢自定义值）。 */
     val CYCLE_PRESETS = listOf(Preset.NATIVE, Preset.P1280X800, Preset.P1600X1000, Preset.P1920X1200)
 
-    /** 七档缩放；multiplier 作用在用户原有有效密度上，1.0 = 恢复原有密度。 */
+    /** 七档界面缩放；标准 = 按目标分辨率适配后的基准密度；最高 3×、最低 0.5×。 */
     enum class Zoom(val scale: Float) {
+        Z050(0.5f),
         Z070(0.7f),
-        Z080(0.8f),
         Z090(0.9f),
         Z100(1.0f),
-        Z110(1.1f),
-        Z120(1.2f),
         Z130(1.3f),
+        Z200(2.0f),
+        Z300(3.0f),
         ;
 
         companion object {
@@ -133,12 +133,47 @@ object AdbDisplayResolution {
         return controllerBounds
     }
 
-    /** 期望的 `wm density` override；zoom=1.0 时返回基线原有 override（null 表示 reset）。 */
-    fun desiredDensityOverride(baseline: DensityState, zoom: Zoom): Int? {
-        val base = baseline.effective ?: return null
-        if (zoom == Zoom.Z100) return baseline.override
-        return maxOf(1, (base * zoom.scale).roundToInt())
+    /**
+     * 适配目标分辨率的基准密度：保持原逻辑短边（min(width,height)）不变。
+     * 例如原机 2200×2480 / 520dpi 切到 768×1024 时，基准密度 = 520×768/2200 ≈ 182dpi，
+     * 桌面图标/文字不会被放得过大；缩放滑块再以它为 1.0× 往上/往下调整。
+     */
+    fun standardDensity(
+        baselineSize: SizeState,
+        baselineDensity: DensityState,
+        target: Size?,
+    ): Int? {
+        val base = baselineDensity.effective ?: return null
+        val screen = baselineSize.effective ?: return base
+        val targetSize = target ?: return base
+        val baseShort = minOf(screen.width, screen.height)
+        val targetShort = minOf(targetSize.width, targetSize.height)
+        if (baseShort <= 0 || targetShort <= 0) return base
+        return maxOf(1, (base.toDouble() * targetShort / baseShort).roundToInt())
     }
+
+    /** 期望 `wm density` override；标准缩放且无分辨率变化时保留用户原有 override。 */
+    fun desiredDensityOverride(
+        baselineSize: SizeState,
+        baselineDensity: DensityState,
+        target: Size?,
+        zoom: Zoom,
+    ): Int? {
+        val base = baselineDensity.effective ?: return null
+        if (target == null && zoom == Zoom.Z100) return baselineDensity.override
+        val standard = standardDensity(baselineSize, baselineDensity, target) ?: base
+        if (zoom == Zoom.Z100) {
+            return if (target != null && standard == base) baselineDensity.override else standard
+        }
+        return maxOf(1, (standard * zoom.scale).roundToInt())
+    }
+
+    /** 兼容仅缩放（无分辨率变化）的旧调用方。 */
+    fun desiredDensityOverride(baseline: DensityState, zoom: Zoom): Int? =
+        desiredDensityOverride(SizeState(null, null), baseline, null, zoom)
+
+    private fun desiredDensity(owned: Owned): Int? =
+        desiredDensityOverride(owned.baseline, owned.densityBaseline, owned.target, owned.zoom)
 
     fun densityCommand(override: Int?): String =
         override?.let { "wm density $it" } ?: CMD_DENSITY_RESET
@@ -154,7 +189,7 @@ object AdbDisplayResolution {
     fun densityManaged(owned: Owned): Boolean {
         val baseline = owned.densityBaseline
         if (baseline.effective == null) return false
-        return desiredDensityOverride(baseline, owned.zoom) != baseline.override
+        return desiredDensity(owned) != baseline.override
     }
 
     /** arm 门：读取失败 / 原生 / 已是目标 / 无任何改动 ⇒ null（不接管、不发命令）。 */
@@ -173,7 +208,7 @@ object AdbDisplayResolution {
         val effectiveTarget = if (needSize) target else null
         val baseDensity = densityBaseline.takeIf { it.effective != null } ?: DensityState(null, null)
         val densityNeed = baseDensity.effective != null &&
-            desiredDensityOverride(baseDensity, zoom) != baseDensity.override
+            desiredDensityOverride(current, baseDensity, effectiveTarget, zoom) != baseDensity.override
         if (effectiveTarget == null && !densityNeed) return null
         return Owned(
             phase = Phase.ARMED,
@@ -192,10 +227,23 @@ object AdbDisplayResolution {
         owned.target?.let { commands += "wm size $it" }
         val baseline = owned.densityBaseline
         if (baseline.effective != null) {
-            val desired = desiredDensityOverride(baseline, owned.zoom)
+            val desired = desiredDensity(owned)
             if (desired != baseline.override) commands += densityCommand(desired)
         }
         return commands
+    }
+
+    /**
+     * 初始视频包可能仍是 wm size 生效前的物理尺寸（scrcpy server 已启动），
+     * 等显示尺寸变更后的新视频包即可；不要把它误判为目标不支持而降级 max_size。
+     */
+    fun isStaleBaselineFrame(owned: Owned, width: Int, height: Int): Boolean {
+        if (owned.phase != Phase.APPLIED) return false
+        val target = owned.target ?: return false
+        val baseline = owned.baseline.effective ?: return false
+        if (baseline == target) return false
+        return (width == baseline.width && height == baseline.height) ||
+            (width == baseline.height && height == baseline.width)
     }
 
     /** 当前实际尺寸已是该预设：登记 APPLIED 所有权，下一次循环才能继续推进并可恢复。 */
@@ -213,7 +261,7 @@ object AdbDisplayResolution {
         if (!owned.isOwned) return false
         val sizeOk = owned.target?.let { readBack.override == it } ?: true
         val densityOk = if (densityManaged(owned)) {
-            densityReadBack.override == desiredDensityOverride(owned.densityBaseline, owned.zoom)
+            densityReadBack.override == desiredDensity(owned)
         } else {
             true
         }
@@ -268,7 +316,7 @@ object AdbDisplayResolution {
         if (owned.phase != Phase.APPLIED) return false
         val sizeChanged = owned.target != null && readBack.override != owned.target
         val densityChanged = densityManaged(owned) &&
-            densityReadBack.override != desiredDensityOverride(owned.densityBaseline, owned.zoom)
+            densityReadBack.override != desiredDensity(owned)
         return sizeChanged || densityChanged
     }
 }

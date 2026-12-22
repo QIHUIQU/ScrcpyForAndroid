@@ -62,6 +62,10 @@ object AdbDisplayResolutionController {
         return owned
     }
 
+    /** 首包仍是 wm size 变更前的物理尺寸时，等目标尺寸的新视频包，不触发降级。 */
+    fun isStaleBaselineFrame(width: Int, height: Int): Boolean =
+        AdbDisplayResolution.isStaleBaselineFrame(owned, width, height)
+
     suspend fun readSize(): AdbDisplayResolution.SizeState =
         AdbDisplayResolution.parseWmSize(NativeAdbService.shell(AdbDisplayResolution.CMD_SIZE))
 

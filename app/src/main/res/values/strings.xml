@@ -245,7 +245,7 @@
     <string name="resolution_preset_custom">Custom</string>
     <string name="resolution_custom_confirm">Apply custom size</string>
     <string name="pref_title_resolution_zoom">Interface scale</string>
-    <string name="pref_summary_resolution_zoom">Changes the controlled device wm density (0.7×–1.3×); 1.0× restores the original density</string>
+    <string name="pref_summary_resolution_zoom">Fits a standard density to the target resolution; 0.5× (smaller) to 3.0× (larger), 1.0× is standard</string>
     <string name="pref_title_viewport_mode">Display fit</string>
     <string name="viewport_mode_fit">Fit</string>
     <string name="viewport_mode_expand">Stretch</string>

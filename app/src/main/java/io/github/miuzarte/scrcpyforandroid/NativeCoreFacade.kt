@@ -369,6 +369,14 @@ object NativeCoreFacade {
 
                 val mime = info.codec?.mime ?: "video/avc"
                 if (!DecoderCapabilities.isSizeSupported(mime, info.width, info.height)) {
+                    if (AdbDisplayResolutionController.isStaleBaselineFrame(info.width, info.height)) {
+                        Log.i(
+                            TAG,
+                            "onVideoSizeChanged(): ignoring stale baseline ${info.width}x${info.height}; " +
+                                "awaiting target display size",
+                        )
+                        return@withLock
+                    }
                     Log.w(
                         TAG,
                         "onVideoSizeChanged(): decoder does not support ${info.width}x${info.height} for $mime",

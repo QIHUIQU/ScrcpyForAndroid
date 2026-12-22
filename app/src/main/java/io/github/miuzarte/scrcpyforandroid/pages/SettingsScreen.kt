@@ -757,7 +757,7 @@ fun SettingsPage(
                             },
                             inputInitialValue = String.format(java.util.Locale.US, "%.1f", currentZoom.scale),
                             inputFilter = { it.filter { ch -> ch.isDigit() || ch == '.' } },
-                            inputValueRange = 0.7f..1.3f,
+                            inputValueRange = 0.5f..3.0f,
                             // 拖动过程只选档，松手才提交并写 ADB
                             onValueChangeFinished = {
                                 commitResolution(
