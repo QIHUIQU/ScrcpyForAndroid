@@ -59,8 +59,8 @@ android {
         applicationId = "io.github.qihui.scrcpyforandroid.round20"
         minSdk = 26
         targetSdk = 37
-        versionCode = 7
-        versionName = "0.7.6-r21"
+        versionCode = 8
+        versionName = "0.7.7-r21"
 
         externalNativeBuild {
             cmake {

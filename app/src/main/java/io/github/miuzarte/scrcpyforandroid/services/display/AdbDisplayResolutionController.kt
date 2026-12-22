@@ -579,19 +579,24 @@ object AdbDisplayResolutionController {
         // 误记成基线。两者都有旧覆盖时按遗留污染处理，恢复时归还物理原机状态。
         val legacyPolluted = !p.contains(K_SIZE_MANAGED) &&
             baselineOverride != null && baselineDensityOverride != null
+        // 老状态把旧预设目标（如 1600x1000）误当成用户基线；这类 preset 尺寸不可能是设备原机
+        // 物理基线，恢复时按物理原机处理，避免永久残留横屏/旧密度覆盖。
+        val baselineLooksLikePreset = baselineOverride != null &&
+            Preset.entries.mapNotNull { it.size }.contains(baselineOverride)
+        val pollutedBaseline = legacyPolluted || baselineLooksLikePreset
         owned = AdbDisplayResolution.Owned(
             phase = phase,
             preset = preset,
             baseline = SizeState(
                 physical = if (physW > 0 && physH > 0) Size(physW, physH) else null,
-                override = if (legacyPolluted) null else baselineOverride,
+                override = if (pollutedBaseline) null else baselineOverride,
             ),
             target = target,
             sizeManaged = sizeManaged,
             zoom = zoom,
             densityBaseline = AdbDisplayResolution.DensityState(
                 physical = if (densPhys > 0) densPhys else null,
-                override = if (legacyPolluted) null else baselineDensityOverride,
+                override = if (pollutedBaseline) null else baselineDensityOverride,
             ),
         )
     }
