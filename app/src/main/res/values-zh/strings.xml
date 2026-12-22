@@ -99,6 +99,8 @@
     <string name="device_pairing_qr_timeout">等待手机超时。关闭后重新打开本对话框会生成新的二维码。</string>
     <string name="cd_show_qr_pairing">显示配对二维码</string>
     <string name="device_quick_connect_title">连接 / 添加设备</string>
+    <string name="device_special_address_hint">特殊地址：*gateway*:5555（网关）、*netAddress*.1:5555（子网地址）</string>
+    <string name="device_address_resolve_failed">地址解析失败（无网络或特殊地址格式无效）</string>
     <string name="device_status_mirroring">投屏中</string>
     <string name="device_status_resolution">分辨率</string>
     <string name="device_status_codec">编解码器</string>
