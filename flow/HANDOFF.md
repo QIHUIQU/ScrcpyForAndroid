@@ -2,14 +2,14 @@
 
 > 新窗口/新 Agent 读这一份就能开工。规范版本见 `~/.hermes/standards/PROJECT_STANDARD.md`（《长期项目创建规范》v0.3）。本项目四份核心文档：`flow/VISION.md`、`flow/进展.md`（PROGRESS）、`flow/踩坑记录.md`（PITFALLS）、`flow/CURRENT_STATE.md`。
 
-## 0. 当前接手（2026-12-22 · Round21 候选，未装真机）
+## 0. 当前接手（2026-12-22 · Round21 已装 Paper7，自动适配待真机验证）
 
 - 当前分支：`feat/round20-filter-20261220`；代码提交 `04a27adc958e88190a55fbd1a4767233ef4d0f75`（合并 `8a5e02f`/`515e052`、修复 `10e01b8`/`04a27ad`）。独立包名 `io.github.qihui.scrcpyforandroid.round20`，与 v16.2 原包共存。
-- 状态：**代码合并、两次 clean 构建、26 套件 170 例全过；候选 APK 已产出，当前 `adb devices` 为空，未安装 Paper 7，双机真机验收未做**。此前 Round20 于 2026-12-22 05:13 PST 装过 Paper 7 并启动冒烟通过（见 `findings-20261220-round20/README.md`）。
-- 产出：`/Users/qifam/Documents/scrcpy-port-artifacts/findings-20261222-round21/`（`ScrcpyForAndroid-Round21-arm64-debug.apk`，SHA256 `2e873dfe632f45767b76572638478585b006d5f816656bfd52f119ec1d7da266`，38,967,091 B；`README.md` / `build-verification.txt` / `SHA256.txt` 同目录）。
-- 本轮内容：自动适配默认开启且目标=控制端实际屏幕像素（Paper7 768×1024）+ 四档预设/自定义宽高（100–8192）+ 七档 `wm density` 界面缩放（0.7–1.3，1.0 恢复原密度）；`wm size`/`wm density` 基线持久化、回读、失败回滚、外部 override 防护、重启陈旧记录恢复；控制端熄屏/锁屏立即恢复基线，真解锁重新应用（B1 60 秒休眠定时器保持独立）；特殊地址严格易控车机语法 `*gateway*:5555`、`*netAddress*.1:5555`，删除旧裸别名特判，无网络/非法格式明确失败提示。
-- 接手动作：接入 Paper7 `T2327BCZ0030` 与被控手机后安装 Round21 候选 → 启动 → 抓 logcat → 按 `findings-20261222-round21/README.md` 双机验收；先备份两台设备原始 `wm size`/`wm density`。注意旧 `io.github.miuzarte.scrcpyforandroid` 不得卸载；如自动切换分辨率开关显示关闭，先打开一次。
-- 未验证：自动适配/自定义分辨率/七档密度/锁屏联动/特殊地址连接的真机行为；Round20 未验项（滤镜、四模式、只看画面、P0、B1、B3、P1/B4）仍需双机实测。
+- 状态：**2026-12-22 10:26 PST 已装 Paper7 `T2327BCZ0030`（设备/主机 MD5 均 `af1354e7…`，启动 pid 15209、FATAL 0）；旧 v16.2 未动；`*gateway*:8888` 已真机解析并连上 V2436A（10.63.240.109:8888），裸 `gateway:8888` 连接失败。** 应用保存的设置中 `auto_display_resolution=true` 但预设仍是 `NATIVE`，所以本次会话日志为 `preset=NATIVE -> noop`，被控端未写入 `wm size`/`wm density`；需切到自动适配后再验证新功能。
+- 产出：`/Users/qifam/Documents/scrcpy-port-artifacts/findings-20261222-round21/`（`ScrcpyForAndroid-Round21-arm64-debug.apk`，SHA256 `2e873dfe632f45767b76572638478585b006d5f816656bfd52f119ec1d7da266`，38,967,091 B；`README.md`/`build-verification.txt`/`install-verification.txt`/`SHA256.txt` 同目录）。
+- 本轮内容：自动适配目标=控制端实际屏幕像素（Paper7 768×1024）+ 四档/自定义分辨率 + 七档 `wm density` 缩放（0.7–1.3）+ 控制端锁屏恢复/解锁重应用（B1 独立）+ 严格易控车机 `*gateway*`/`*netAddress*` 特殊地址。
+- 接手动作：把设置「分辨率预设」切到自动适配 → 启动会话 → 抓 `AdbDisplayResolution` logcat 确认 `target`、`wm size`/`wm density` 回读；按 `findings-20261222-round21/README.md` 继续双机验收（含锁屏/解锁、缩放、自定义、B1 与 Round20 未验项）。
+- 未验证：自动适配/自定义/密度缩放/锁屏联动真机行为；Round20 未验项（滤镜、四模式、只看画面、P0、B1、B3、P1/B4）仍需双机实测。被控端物理基线日志：`2200x2480`，density `520`。
 
 ## 1. 项目用途 / 适用规范 / 永久约束 / 当前范围
 
