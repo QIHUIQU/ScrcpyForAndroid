@@ -300,10 +300,14 @@ object AdbDisplayResolutionController {
                     }
                     return true
                 }
-                // 不把外部 override 变更当成自己的状态继续写
+                // 不把外部 override 变更当成自己的状态继续写；若只是回到基线（如被控端重启），继续重新应用。
                 Log.w(TAG, "apply($reason) stored APPLIED no longer verifies")
-                restoreLocked(active, "${reason}_verify_failed", suspendAfter = false)
-                return false
+                val restored = restoreLocked(active, "${reason}_verify_failed", suspendAfter = false)
+                if (restored != RestoreResult.RESTORED) return false
+                current = runCatching { readSize() }.getOrNull() ?: return false
+                density = runCatching { readDensity() }.getOrNull() ?: return false
+                target = resolveTarget(preset, customSize, current.physical)
+                if (preset == Preset.AUTO && target == null) return false
             }
             val restored = restoreLocked(active, "${reason}_rearm", suspendAfter = false)
             if (restored != RestoreResult.RESTORED) {
@@ -361,7 +365,7 @@ object AdbDisplayResolutionController {
                 "sent=$allSent verified=$verified",
         )
         if (verified) {
-            owned = AdbDisplayResolution.afterApply(active, readBack!!, densityBack!!)
+            owned = AdbDisplayResolution.afterApply(active, readBack, densityBack)
             saveLocked()
             return true
         }
@@ -385,6 +389,17 @@ object AdbDisplayResolutionController {
             return RestoreResult.FAILED
         }
         if (AdbDisplayResolution.externallyChanged(active, before, beforeDensity)) {
+            if (AdbDisplayResolution.baselineIntact(active, before, beforeDensity)) {
+                // 重启/外部重置把设置回到了基线：清掉陈旧记录，不要阻止本次重新接管。
+                Log.i(TAG, "restore($reason) already back at baseline -> release stale ownership")
+                if (suspendAfter) {
+                    owned = active.copy(phase = Phase.SUSPENDED)
+                    saveLocked()
+                } else {
+                    clearLocked()
+                }
+                return RestoreResult.RESTORED
+            }
             Log.w(
                 TAG,
                 "restore($reason) skipped: external override changed " +
