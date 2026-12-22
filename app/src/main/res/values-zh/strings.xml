@@ -237,9 +237,14 @@
     <string name="fullscreen_resolution_switched">分辨率已切换为 %1$s</string>
     <string name="fullscreen_resolution_failed">切换分辨率失败</string>
     <string name="pref_title_auto_resolution">自动切换分辨率</string>
-    <string name="pref_summary_auto_resolution">会话开始时应用所选 wm size 预设，结束时恢复基线</string>
+    <string name="pref_summary_auto_resolution">默认按本机屏幕自动适配；会话中调整 wm size 与界面缩放，锁屏或结束时恢复基线</string>
     <string name="pref_title_resolution_preset">分辨率预设</string>
     <string name="resolution_preset_native">原机</string>
+    <string name="resolution_preset_auto">自动适配</string>
+    <string name="resolution_preset_custom">自定义</string>
+    <string name="resolution_custom_confirm">应用自定义尺寸</string>
+    <string name="pref_title_resolution_zoom">界面缩放</string>
+    <string name="pref_summary_resolution_zoom">通过被控端 wm density 调整（0.7×–1.3×），1.0× 恢复原有密度</string>
     <string name="pref_title_viewport_mode">画面适配</string>
     <string name="viewport_mode_fit">保持比例</string>
     <string name="viewport_mode_expand">轻微拉伸</string>

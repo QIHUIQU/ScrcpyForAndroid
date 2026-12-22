@@ -1,9 +1,11 @@
 package io.github.miuzarte.scrcpyforandroid.services.display
 
+import io.github.miuzarte.scrcpyforandroid.services.display.AdbDisplayResolution.DensityState
 import io.github.miuzarte.scrcpyforandroid.services.display.AdbDisplayResolution.Phase
 import io.github.miuzarte.scrcpyforandroid.services.display.AdbDisplayResolution.Preset
 import io.github.miuzarte.scrcpyforandroid.services.display.AdbDisplayResolution.Size
 import io.github.miuzarte.scrcpyforandroid.services.display.AdbDisplayResolution.SizeState
+import io.github.miuzarte.scrcpyforandroid.services.display.AdbDisplayResolution.Zoom
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -149,5 +151,166 @@ class AdbDisplayResolutionTest {
         owned = AdbDisplayResolution.afterRestore(owned, afterRestore)
         assertEquals(Phase.IDLE, owned.phase)
         assertFalse(owned.isOwned)
+    }
+
+    @Test
+    fun customSizeBoundaries() {
+        assertEquals(Size(100, 100), AdbDisplayResolution.parseCustomSize("100", "100"))
+        assertEquals(Size(8192, 8192), AdbDisplayResolution.parseCustomSize("8192", "8192"))
+        assertEquals(Size(1280, 720), AdbDisplayResolution.parseCustomSize(" 1280 ", "720"))
+        assertNull(AdbDisplayResolution.parseCustomSize("99", "800"))
+        assertNull(AdbDisplayResolution.parseCustomSize("800", "8193"))
+        assertNull(AdbDisplayResolution.parseCustomSize("0", "800"))
+        assertNull(AdbDisplayResolution.parseCustomSize("abc", "800"))
+        assertNull(AdbDisplayResolution.parseCustomSize("", "800"))
+        assertNull(AdbDisplayResolution.parseCustomSize("800", null))
+        assertNull(AdbDisplayResolution.parseCustomSize("-800", "600"))
+    }
+
+    @Test
+    fun autoTargetUsesControllerScreenSize() {
+        // 自动适配 = 控制端实际屏幕像素（含方向）；缩放只改密度，不改宽高比
+        assertEquals(Size(768, 1024), AdbDisplayResolution.autoTarget(Size(1080, 2400), Size(768, 1024)))
+        assertEquals(Size(2560, 1600), AdbDisplayResolution.autoTarget(Size(1080, 2400), Size(2560, 1600)))
+        assertEquals(Size(1600, 2560), AdbDisplayResolution.autoTarget(Size(2400, 1080), Size(1600, 2560)))
+        assertNull(AdbDisplayResolution.autoTarget(Size(0, 2400), Size(1600, 1000)))
+        assertNull(AdbDisplayResolution.autoTarget(Size(1080, 2400), Size(0, 0)))
+    }
+
+    @Test
+    fun sevenZoomLevelsDriveDensityMultipliers() {
+        assertEquals(
+            listOf(0.7f, 0.8f, 0.9f, 1.0f, 1.1f, 1.2f, 1.3f),
+            Zoom.entries.map { it.scale },
+        )
+        val baseline = DensityState(420, null)
+        assertEquals(listOf(294, 336, 378, null, 462, 504, 546), Zoom.entries.map {
+            AdbDisplayResolution.desiredDensityOverride(baseline, it)
+        })
+        // Multipliers are relative to the user's effective baseline density and preserve its override
+        val overridden = DensityState(420, 320)
+        assertEquals(224, AdbDisplayResolution.desiredDensityOverride(overridden, Zoom.Z070))
+        assertEquals(320, AdbDisplayResolution.desiredDensityOverride(overridden, Zoom.Z100))
+        assertEquals(352, AdbDisplayResolution.desiredDensityOverride(overridden, Zoom.Z110))
+
+        // Standard restores the original density: no override -> reset/no command, existing override -> keep it
+        assertNull(AdbDisplayResolution.desiredDensityOverride(DensityState(420, null), Zoom.Z100))
+        assertNull(AdbDisplayResolution.applyDensityCommand(DensityState(420, null), Zoom.Z100))
+        assertNull(AdbDisplayResolution.applyDensityCommand(DensityState(420, 320), Zoom.Z100))
+        assertEquals("wm density 462", AdbDisplayResolution.applyDensityCommand(baseline, Zoom.Z110))
+        assertEquals("wm density reset", AdbDisplayResolution.densityCommand(null))
+        assertEquals("wm density 320", AdbDisplayResolution.densityCommand(320))
+    }
+
+    @Test
+    fun combinedArmPersistsSizeDensityBaselineAndRestoresOriginalOverrides() {
+        val size = SizeState(Size(1080, 2400), Size(720, 1600))
+        val density = DensityState(420, 320)
+        val owned = AdbDisplayResolution.arm(
+            size,
+            Preset.P1600X1000,
+            target = Size(1600, 1000),
+            zoom = Zoom.Z110,
+            densityBaseline = density,
+        )!!
+        assertEquals(Phase.ARMED, owned.phase)
+        assertEquals(Size(1600, 1000), owned.target)
+        assertEquals(density, owned.densityBaseline)
+        assertEquals(
+            listOf("wm size 1600x1000", "wm density 352"),
+            AdbDisplayResolution.applyCommands(owned),
+        )
+        // Baseline original overrides are written back, not reset
+        assertEquals("wm size 720x1600", AdbDisplayResolution.restoreCommand(owned))
+        assertEquals("wm density 320", AdbDisplayResolution.restoreDensityCommand(owned))
+
+        // A zoom-only change still takes ownership even when the size is native
+        val zoomOnly = AdbDisplayResolution.arm(
+            SizeState(Size(1080, 2400), null),
+            Preset.NATIVE,
+            target = null,
+            zoom = Zoom.Z110,
+            densityBaseline = DensityState(420, null),
+        )!!
+        assertNull(zoomOnly.target)
+        assertEquals(listOf("wm density 462"), AdbDisplayResolution.applyCommands(zoomOnly))
+        assertEquals("wm density reset", AdbDisplayResolution.restoreDensityCommand(zoomOnly))
+    }
+
+    @Test
+    fun verifyRequiresBothSizeAndDensityReadBacks() {
+        val owned = AdbDisplayResolution.arm(
+            SizeState(Size(1080, 2400), null),
+            Preset.P1600X1000,
+            target = Size(1600, 1000),
+            zoom = Zoom.Z090,
+            densityBaseline = DensityState(420, null),
+        )!!
+        val appliedSize = SizeState(Size(1080, 2400), Size(1600, 1000))
+        val appliedDensity = DensityState(420, 378)
+        assertTrue(AdbDisplayResolution.verify(owned, appliedSize, appliedDensity))
+        assertFalse(AdbDisplayResolution.verify(owned, appliedSize, DensityState(420, null)))
+        assertFalse(AdbDisplayResolution.verify(owned, SizeState(Size(1080, 2400), Size(1600, 900)), appliedDensity))
+        assertEquals(Phase.APPLIED, AdbDisplayResolution.afterApply(owned, appliedSize, appliedDensity).phase)
+        assertEquals(Phase.ARMED, AdbDisplayResolution.afterApply(owned, appliedSize, DensityState(420, null)).phase)
+    }
+
+    @Test
+    fun lockSuspendsOwnershipAndUnlockReappliesStoredSelection() {
+        val baselineSize = SizeState(Size(1080, 2400), null)
+        val baselineDensity = DensityState(420, null)
+        val owned = AdbDisplayResolution.arm(
+            baselineSize,
+            Preset.P1920X1200,
+            target = Size(1920, 1200),
+            zoom = Zoom.Z090,
+            densityBaseline = baselineDensity,
+        )!!.copy(phase = Phase.APPLIED)
+        val appliedSize = SizeState(Size(1080, 2400), Size(1920, 1200))
+        val appliedDensity = DensityState(420, 378)
+
+        // Lock restores the baseline but keeps the record so unlock can reapply it
+        val suspended = AdbDisplayResolution.afterRestore(
+            owned,
+            baselineSize,
+            baselineDensity,
+            suspend = true,
+        )
+        assertEquals(Phase.SUSPENDED, suspended.phase)
+        assertTrue(suspended.isOwned)
+        assertTrue(AdbDisplayResolution.baselineIntact(suspended, baselineSize, baselineDensity))
+
+        // Unlock re-applies the stored target, not whatever the current settings happen to be
+        val rearmed = suspended.copy(phase = Phase.ARMED)
+        assertTrue(AdbDisplayResolution.verify(rearmed, appliedSize, appliedDensity))
+        assertEquals(Phase.APPLIED, AdbDisplayResolution.afterApply(rearmed, appliedSize, appliedDensity).phase)
+        assertEquals(listOf("wm size 1920x1200", "wm density 378"), AdbDisplayResolution.applyCommands(rearmed))
+
+        // Session stop from SUSPENDED finally releases the record (baseline already restored)
+        assertEquals(Phase.IDLE, AdbDisplayResolution.afterRestore(suspended, baselineSize, baselineDensity).phase)
+    }
+
+    @Test
+    fun externalOverrideChangesAreDetectedAndNeverTreatedAsOurs() {
+        val owned = AdbDisplayResolution.arm(
+            SizeState(Size(1080, 2400), null),
+            Preset.P1600X1000,
+            target = Size(1600, 1000),
+            zoom = Zoom.Z110,
+            densityBaseline = DensityState(420, null),
+        )!!.copy(phase = Phase.APPLIED)
+        val targetSize = SizeState(Size(1080, 2400), Size(1600, 1000))
+        val targetDensity = DensityState(420, 462)
+        assertFalse(AdbDisplayResolution.externallyChanged(owned, targetSize, targetDensity))
+
+        val externalSize = SizeState(Size(1080, 2400), Size(800, 600))
+        assertTrue(AdbDisplayResolution.externallyChanged(owned, externalSize, targetDensity))
+        val externalDensity = DensityState(420, 500)
+        assertTrue(AdbDisplayResolution.externallyChanged(owned, targetSize, externalDensity))
+        // Same override as baseline means an external restore already happened
+        assertTrue(AdbDisplayResolution.externallyChanged(owned, SizeState(Size(1080, 2400), null), targetDensity))
+
+        // Before any write (ARMED) mismatches are our own partial writes, not external edits
+        assertFalse(AdbDisplayResolution.externallyChanged(owned.copy(phase = Phase.ARMED), externalSize, externalDensity))
     }
 }

@@ -236,11 +236,23 @@ class AppSettings(context: Context): Settings(context, "AppSettings") {
         )
         val AUTO_DISPLAY_RESOLUTION = Pair(
             booleanPreferencesKey("auto_display_resolution"),
-            false,
+            true,
         )
         val AUTO_DISPLAY_RESOLUTION_PRESET = Pair(
             stringPreferencesKey("auto_display_resolution_preset"),
-            "P1600X1000",
+            "AUTO",
+        )
+        val AUTO_DISPLAY_RESOLUTION_CUSTOM_WIDTH = Pair(
+            intPreferencesKey("auto_display_resolution_custom_width"),
+            1600,
+        )
+        val AUTO_DISPLAY_RESOLUTION_CUSTOM_HEIGHT = Pair(
+            intPreferencesKey("auto_display_resolution_custom_height"),
+            1000,
+        )
+        val AUTO_DISPLAY_RESOLUTION_ZOOM = Pair(
+            floatPreferencesKey("auto_display_resolution_zoom"),
+            1.0f,
         )
 
         // Fullscreen
@@ -458,6 +470,9 @@ class AppSettings(context: Context): Settings(context, "AppSettings") {
         val realtimeClipboardSyncToDevice: Boolean,
         val autoDisplayResolution: Boolean,
         val autoDisplayResolutionPreset: String,
+        val autoDisplayResolutionCustomWidth: Int,
+        val autoDisplayResolutionCustomHeight: Int,
+        val autoDisplayResolutionZoom: Float,
 
         // Fullscreen
         val fullscreenControlIgnoreSystemRotationLock: Boolean,
@@ -568,6 +583,9 @@ class AppSettings(context: Context): Settings(context, "AppSettings") {
         bundleField(REALTIME_CLIPBOARD_SYNC_TO_DEVICE) { it.realtimeClipboardSyncToDevice },
         bundleField(AUTO_DISPLAY_RESOLUTION) { it.autoDisplayResolution },
         bundleField(AUTO_DISPLAY_RESOLUTION_PRESET) { it.autoDisplayResolutionPreset },
+        bundleField(AUTO_DISPLAY_RESOLUTION_CUSTOM_WIDTH) { it.autoDisplayResolutionCustomWidth },
+        bundleField(AUTO_DISPLAY_RESOLUTION_CUSTOM_HEIGHT) { it.autoDisplayResolutionCustomHeight },
+        bundleField(AUTO_DISPLAY_RESOLUTION_ZOOM) { it.autoDisplayResolutionZoom },
 
         // Fullscreen
         bundleField(FULLSCREEN_CONTROL_IGNORE_SYSTEM_ROTATION_LOCK) { it.fullscreenControlIgnoreSystemRotationLock },
@@ -659,6 +677,9 @@ class AppSettings(context: Context): Settings(context, "AppSettings") {
         realtimeClipboardSyncToDevice = preferences.read(REALTIME_CLIPBOARD_SYNC_TO_DEVICE),
         autoDisplayResolution = preferences.read(AUTO_DISPLAY_RESOLUTION),
         autoDisplayResolutionPreset = preferences.read(AUTO_DISPLAY_RESOLUTION_PRESET),
+        autoDisplayResolutionCustomWidth = preferences.read(AUTO_DISPLAY_RESOLUTION_CUSTOM_WIDTH),
+        autoDisplayResolutionCustomHeight = preferences.read(AUTO_DISPLAY_RESOLUTION_CUSTOM_HEIGHT),
+        autoDisplayResolutionZoom = preferences.read(AUTO_DISPLAY_RESOLUTION_ZOOM),
 
         // Fullscreen
         fullscreenControlIgnoreSystemRotationLock =
