@@ -256,6 +256,14 @@ class AdbDisplayResolutionTest {
         assertFalse(AdbDisplayResolution.isStaleBaselineFrame(applied, 768, 1024))
         assertFalse(AdbDisplayResolution.isStaleBaselineFrame(applied.copy(phase = Phase.ARMED), 2480, 2200))
         assertFalse(AdbDisplayResolution.isStaleBaselineFrame(applied.copy(target = null), 2480, 2200))
+
+        // 基线被旧会话覆盖成别的尺寸时，变前物理屏仍是陈旧帧参照。
+        val overriddenBaseline = applied.copy(
+            baseline = AdbDisplayResolution.SizeState(Size(1600, 1000), Size(2200, 2480)),
+        )
+        assertTrue(AdbDisplayResolution.isStaleBaselineFrame(overriddenBaseline, 2200, 2480))
+        assertTrue(AdbDisplayResolution.isStaleBaselineFrame(overriddenBaseline, 1600, 1000))
+        assertFalse(AdbDisplayResolution.isStaleBaselineFrame(overriddenBaseline, 768, 1024))
     }
 
     @Test

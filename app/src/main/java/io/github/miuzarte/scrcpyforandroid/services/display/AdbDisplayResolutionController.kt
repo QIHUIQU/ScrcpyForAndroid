@@ -13,6 +13,7 @@ import io.github.miuzarte.scrcpyforandroid.services.display.AdbDisplayResolution
 import io.github.miuzarte.scrcpyforandroid.services.display.AdbDisplayResolution.SizeState
 import io.github.miuzarte.scrcpyforandroid.services.display.AdbDisplayResolution.Zoom
 import io.github.miuzarte.scrcpyforandroid.storage.Storage
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 
@@ -360,6 +361,13 @@ object AdbDisplayResolutionController {
             val sent = runCatching { NativeAdbService.shell(command) }
             if (sent.isFailure) allSent = false
             Log.i(TAG, "apply($reason) command='$command' sent=${sent.isSuccess}")
+        }
+        if (commands.any { it.startsWith("wm ") }) {
+            // 熄屏状态下 launcher 常常不会处理 density 配置变更，先亮屏让它完成重排；
+            // 之后 scrcpy 的熄屏逻辑会在会话启动后立即关屏，不影响黑屏使用。
+            runCatching { NativeAdbService.shell("input keyevent KEYCODE_WAKEUP") }
+                .onFailure { Log.w(TAG, "apply($reason) wake screen failed", it) }
+            delay(350)
         }
         val readBack = runCatching { readSize() }.getOrNull()
         val densityBack = runCatching { readDensity() }.getOrNull()

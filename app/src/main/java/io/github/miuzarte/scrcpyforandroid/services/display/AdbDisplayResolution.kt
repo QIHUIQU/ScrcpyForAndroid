@@ -248,10 +248,14 @@ object AdbDisplayResolution {
     fun isStaleBaselineFrame(owned: Owned, width: Int, height: Int): Boolean {
         if (owned.phase != Phase.APPLIED || !owned.sizeManaged) return false
         val target = owned.target ?: return false
-        val baseline = owned.baseline.effective ?: return false
-        if (baseline == target) return false
-        return (width == baseline.width && height == baseline.height) ||
-            (width == baseline.height && height == baseline.width)
+        // 以“变更前的物理屏或基线”作参照：旧会话可能把基线一起覆盖成别的尺寸。
+        val prior = listOfNotNull(owned.baseline.effective, owned.baseline.physical)
+        if (prior.isEmpty()) return false
+        val submitted = Size(width, height)
+        val swap = Size(height, width)
+        val matchesPrior = prior.any { it == submitted || it == swap }
+        if (!matchesPrior) return false
+        return target != submitted && target != swap
     }
 
     /** 当前实际尺寸已是该预设：登记 APPLIED 所有权，下一次循环才能继续推进并可恢复。 */
