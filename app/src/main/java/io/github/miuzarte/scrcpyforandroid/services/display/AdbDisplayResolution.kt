@@ -131,7 +131,11 @@ object AdbDisplayResolution {
     fun autoTarget(controlledPhysical: Size, controllerBounds: Size): Size? {
         if (controlledPhysical.width <= 0 || controlledPhysical.height <= 0) return null
         if (controllerBounds.width <= 0 || controllerBounds.height <= 0) return null
-        return controllerBounds
+        // 默认竖屏：无论控制端当前是否横握，自动适配都先以短边为宽、长边为高，
+        // 这样首次连接不会因控制端/旧视频帧方向直接变成横屏。
+        val short = minOf(controllerBounds.width, controllerBounds.height)
+        val long = maxOf(controllerBounds.width, controllerBounds.height)
+        return Size(short, long)
     }
 
     /**

@@ -169,9 +169,10 @@ class AdbDisplayResolutionTest {
 
     @Test
     fun autoTargetUsesControllerScreenSize() {
-        // 自动适配 = 控制端实际屏幕像素（含方向）；缩放只改密度，不改宽高比
+        // 自动适配 = 控制端像素尺寸，但默认竖屏（短边为宽），不随控制端当前横竖方向自动变横屏
         assertEquals(Size(768, 1024), AdbDisplayResolution.autoTarget(Size(1080, 2400), Size(768, 1024)))
-        assertEquals(Size(2560, 1600), AdbDisplayResolution.autoTarget(Size(1080, 2400), Size(2560, 1600)))
+        assertEquals(Size(768, 1024), AdbDisplayResolution.autoTarget(Size(1080, 2400), Size(1024, 768)))
+        assertEquals(Size(1600, 2560), AdbDisplayResolution.autoTarget(Size(1080, 2400), Size(2560, 1600)))
         assertEquals(Size(1600, 2560), AdbDisplayResolution.autoTarget(Size(2400, 1080), Size(1600, 2560)))
         assertNull(AdbDisplayResolution.autoTarget(Size(0, 2400), Size(1600, 1000)))
         assertNull(AdbDisplayResolution.autoTarget(Size(1080, 2400), Size(0, 0)))
