@@ -1,9 +1,9 @@
 # 当前回顾（CURRENT_STATE）— ScrcpyForAndroid × EasyControl E-Ink 移植
 
-- 最后更新：2026-12-20 09:06 PST
-- 当前阶段：**Round20 候选已构建（`feat/round20-filter-20261220`，代码 `f8bab72…`，独立包名 `io.github.qihui.scrcpyforandroid.round20`），clean 构建 + 26 套件 159 例通过；设备离线，未装 Paper 7、未真机验证**
+- 最后更新：2026-12-22 05:13 PST
+- 当前阶段：**Round20 候选已装 Paper 7（2026-12-22 05:13 PST，启动冒烟通过）；代码 `feat/round20-filter-20261220` @ `f8bab72…`，独立包名 `io.github.qihui.scrcpyforandroid.round20`；clean 构建 + 26 套件 159 例通过；缺被控手机，未做实际串流/功能真机验收**
 - 分支：`feat/round20-filter-20261220`；上一阶段 v16.2 稳定分支为 `feat/eink-port-20261013`（原包 `io.github.miuzarte.scrcpyforandroid` 仍在设备上未动）
-- 主要阻碍：`adb devices` 为空（2026-12-20 09:06 PST）；需用户接入 Paper 7 `T2327BCZ0030` 后才能安装与真机验收。P0 helper 还依赖被控端 Android 13+、平板录音权限与 microphone 前台服务。
+- 主要阻碍：`adb devices` 仅 Paper 7，被控 vivo 手机未接入；需要第二台设备 USB 或无线调试地址才能验证滤镜/画面适配、B1、B3、P1/B4、P0。P0 还依赖被控端 Android 13+、平板录音权限与 microphone 前台服务。
 - 交付实际根：/Users/qifam/Documents/scrcpy-port-artifacts/；Round20 对照 `findings-20261220-round20/README.md`（APK SHA256 `34acf553…`）
 - 接手者先读：`flow/进展.md`（顶部第20轮交接）→ `flow/踩坑记录.md`（顶部 Round20）→ `flow/HANDOFF.md` 第 0 节 → 本文件 → `flow/VISION.md`
 - 最容易继续的一项：设备上线后安装 Round20 候选 → 启动 → 抓 logcat → 按 `findings-20261220-round20/README.md` 验证滤镜/画面适配、B1、B3、P1/B4、P0。
