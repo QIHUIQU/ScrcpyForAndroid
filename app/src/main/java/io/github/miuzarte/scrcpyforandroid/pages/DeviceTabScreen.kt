@@ -578,7 +578,10 @@ internal fun DeviceTabPage(
             connecting = adbConnecting,
             onAddDevice = {
                 val target = ConnectionTarget.unmarshalFrom(quickConnectInputTemp)
-                    ?: return@QuickConnectCard
+                    ?: run {
+                        AppRuntime.snackbar(R.string.device_address_resolve_failed)
+                        return@QuickConnectCard
+                    }
                 viewModel.upsertShortcut(
                     DeviceShortcut(
                         addresses = listOf(
@@ -590,7 +593,10 @@ internal fun DeviceTabPage(
             },
             onConnect = {
                 val target = ConnectionTarget.unmarshalFrom(quickConnectInputTemp)
-                    ?: return@QuickConnectCard
+                    ?: run {
+                        AppRuntime.snackbar(R.string.device_address_resolve_failed)
+                        return@QuickConnectCard
+                    }
                 viewModel.onQuickConnect(target)
             },
             onCancelConnect = {

@@ -1575,6 +1575,11 @@ internal fun QuickConnectCard(
                     }
                 },
             )
+            Text(
+                stringResource(R.string.device_special_address_hint),
+                color = colorScheme.onPrimaryContainer.copy(alpha = 0.7f),
+                fontSize = 12.sp,
+            )
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(UiSpacing.ContentHorizontal),

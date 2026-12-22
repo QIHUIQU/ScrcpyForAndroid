@@ -252,7 +252,7 @@ class DeviceShortcuts(val devices: List<DeviceShortcut>): List<DeviceShortcut> b
             if (parsed != null &&
                 parsed.host == host &&
                 parsed.connectionType == DeviceConnectionType.LAN &&
-                !ConnectionTarget.isGatewayAlias(addr)
+                !ConnectionTarget.isSpecialAddress(addr)
             ) {
                 ConnectionTarget(host = host, port = port).toString()
             } else {
@@ -383,15 +383,15 @@ data class ConnectionTarget(
         /**
          * 从字符串解析连接目标
          * 支持格式:
-         * - LAN: host:port, [host]:port；host 为别名 gateway / netAddress（忽略大小写）时
-         *   解析为当前网络 DHCP 网关（取不到则保留字面量，行为与旧版一致）
+         * - LAN: host:port, [host]:port；host 为易控车机特殊地址 `*gateway*` 或
+         *   `*netAddress*`+尾段（如 `*netAddress*.1`）时按当前 IPv4 网络解析，无网络或格式非法返回 null
          * - USB: usb:0x{VID}/0x{PID}#{deviceId}
          *
-         * @param gatewayHost 网关地址提供者（测试注入；默认读系统 DHCP 网关）
+         * @param network 本机 IPv4 网络信息提供者（测试注入；默认读系统网络）
          */
         fun unmarshalFrom(
             s: String,
-            gatewayHost: () -> String? = ::androidGatewayHost,
+            network: () -> LocalIpv4Network? = ::androidIpv4Network,
         ): ConnectionTarget? {
             val input = s.trim()
 
@@ -401,22 +401,28 @@ data class ConnectionTarget(
             }
 
             // 解析 LAN 格式
-            return parseLanTarget(input, gatewayHost)
+            return parseLanTarget(input, network)
         }
 
-        private val GATEWAY_ALIASES = setOf("gateway", "netaddress")
+        private const val GATEWAY_ADDRESS = "*gateway*"
+        private const val NET_ADDRESS_PREFIX = "*netAddress*"
 
-        /** `gateway` / `netAddress` 地址别名（忽略大小写）。 */
-        fun isGatewayAlias(host: String): Boolean = host.trim().lowercase() in GATEWAY_ALIASES
+        private fun isSpecialHost(host: String): Boolean =
+            host == GATEWAY_ADDRESS || host.startsWith(NET_ADDRESS_PREFIX)
+
+        /** 易控车机特殊地址（区分大小写，仅字面 `*gateway*` / `*netAddress*` 前缀）。 */
+        fun isSpecialAddress(input: String): Boolean {
+            val host = input.trim().trimStart('[').substringBefore(']').substringBefore(':')
+            return isSpecialHost(host)
+        }
 
         /**
-         * 保存设备地址时保留用户输入的别名串（gateway:5555），避免把 DHCP 网关固化成静态 IP；
+         * 保存设备地址时保留用户输入的特殊地址串（如 `*netAddress*.1:5555`），避免固化成静态 IP；
          * 普通 host:port 仍保存规范化后的 target。
          */
         fun storageAddress(input: String, target: ConnectionTarget): String {
             val trimmed = input.trim()
-            val host = trimmed.trimStart('[').substringBefore(']').substringBefore(':')
-            return if (isGatewayAlias(host)) trimmed else target.toString()
+            return if (isSpecialAddress(trimmed)) trimmed else target.toString()
         }
 
         /**
@@ -457,7 +463,7 @@ data class ConnectionTarget(
          * 解析 LAN 连接目标
          * 格式: host:port, [host]:port
          */
-        private fun parseLanTarget(input: String, gatewayHost: () -> String?): ConnectionTarget? {
+        private fun parseLanTarget(input: String, network: () -> LocalIpv4Network?): ConnectionTarget? {
             val host: String
             val port: Int
 
@@ -484,7 +490,7 @@ data class ConnectionTarget(
                 }
             }
 
-            val resolvedHost = if (isGatewayAlias(host)) gatewayHost() ?: host else host
+            val resolvedHost = if (!isSpecialHost(host)) host else resolveSpecialHost(host, network) ?: return null
 
             return ConnectionTarget(
                 host = resolvedHost,
@@ -493,25 +499,94 @@ data class ConnectionTarget(
                 connectionType = DeviceConnectionType.LAN,
             )
         }
+
+        private fun resolveSpecialHost(
+            host: String,
+            network: () -> LocalIpv4Network?,
+        ): String? {
+            val local = network() ?: return null
+            val resolved = if (host == GATEWAY_ADDRESS) {
+                local.gateway
+            } else {
+                val tail = host.removePrefix(NET_ADDRESS_PREFIX)
+                if (!tail.startsWith('.')) return null
+                val tailOctets = tail.substring(1).split('.')
+                if (tailOctets.size > 3 || tailOctets.any { parseOctet(it) == null }) return null
+                val octets = local.ipv4.split('.').map { parseOctet(it) ?: return null }
+                if (octets.size != 4) return null
+                val prefixLength = local.prefixLength.coerceIn(0, 32)
+                val fullOctets = prefixLength / 8
+                val partialBits = prefixLength % 8
+                val baseOctets = octets.take(fullOctets) +
+                    if (partialBits > 0) listOf(octets[fullOctets] and (0xff shl (8 - partialBits)))
+                    else emptyList()
+                if (baseOctets.size + tailOctets.size > 4) return null
+                val zeros = List(4 - baseOctets.size - tailOctets.size) { "0" }
+                (baseOctets.map(Int::toString) + zeros + tailOctets).joinToString(".")
+            }
+            return resolved.takeIf(::isValidIpv4)
+        }
+
+        private fun parseOctet(part: String): Int? =
+            if (part.isNotEmpty() && (part.length == 1 || !part.startsWith('0')) && part.all(Char::isDigit)) {
+                part.toIntOrNull()?.takeIf { it in 0..255 }
+            } else {
+                null
+            }
+
+        private fun isValidIpv4(value: String): Boolean {
+            val parts = value.split('.')
+            return parts.size == 4 && parts.all { parseOctet(it) != null }
+        }
     }
 }
 
-/** 系统当前网络的 DHCP 网关（IPv4）；无网络/无权限/未初始化 ⇒ null（调用方保留别名原样）。 */
-private fun androidGatewayHost(): String? = runCatching {
+/** 本机当前 IPv4 网络信息（网关、地址、前缀长度）；无网络/无权限/未初始化 ⇒ null。 */
+data class LocalIpv4Network(
+    val gateway: String,
+    val ipv4: String,
+    val prefixLength: Int,
+)
+
+private fun androidIpv4Network(): LocalIpv4Network? = runCatching {
     val context = AppRuntime.context.applicationContext
     val connectivity = context.getSystemService(Context.CONNECTIVITY_SERVICE) as? ConnectivityManager
-    val gateway = connectivity?.activeNetwork?.let { connectivity.getLinkProperties(it) }
-        ?.routes
+    val linkProperties = connectivity?.activeNetwork?.let { connectivity.getLinkProperties(it) }
+    val gateway = linkProperties?.routes
         ?.firstOrNull { it.isDefaultRoute && it.gateway is Inet4Address }
         ?.gateway?.hostAddress
         ?.takeUnless { it == "0.0.0.0" }
-    gateway ?: wifiDhcpGateway(context)
+    val linkAddress = linkProperties?.linkAddresses?.firstOrNull { it.address is Inet4Address }
+    if (gateway != null && linkAddress != null) {
+        return@runCatching LocalIpv4Network(
+            gateway = gateway,
+            ipv4 = linkAddress.address.hostAddress ?: return@runCatching null,
+            prefixLength = linkAddress.prefixLength,
+        )
+    }
+    wifiDhcpNetwork(context)
 }.getOrNull()
 
 @Suppress("DEPRECATION")
-private fun wifiDhcpGateway(context: Context): String? {
+private fun wifiDhcpNetwork(context: Context): LocalIpv4Network? {
     val wifi = context.getSystemService(Context.WIFI_SERVICE) as? WifiManager ?: return null
-    val gateway = wifi.dhcpInfo?.gateway ?: 0
-    if (gateway == 0) return null
-    return "${gateway and 0xff}.${gateway shr 8 and 0xff}.${gateway shr 16 and 0xff}.${gateway shr 24 and 0xff}"
+    val dhcp = wifi.dhcpInfo ?: return null
+    val gateway = dhcp.gateway
+    val ip = dhcp.ipAddress
+    if (gateway == 0 || ip == 0) return null
+    // ponytail: netmask 不可靠时按易控车机同款八位段比较兜底，非八位段前缀只能靠 netmask
+    val prefixLength = when {
+        dhcp.netmask != 0 -> Integer.bitCount(dhcp.netmask)
+        ((gateway shr 8) and 0xff) == ((ip shr 8) and 0xff) -> 24
+        ((gateway shr 16) and 0xff) == ((ip shr 16) and 0xff) -> 16
+        else -> 8
+    }
+    return LocalIpv4Network(
+        gateway = decodeIntToIp(gateway),
+        ipv4 = decodeIntToIp(ip),
+        prefixLength = prefixLength,
+    )
 }
+
+private fun decodeIntToIp(ip: Int): String =
+    "${ip and 0xff}.${(ip shr 8) and 0xff}.${(ip shr 16) and 0xff}.${(ip shr 24) and 0xff}"

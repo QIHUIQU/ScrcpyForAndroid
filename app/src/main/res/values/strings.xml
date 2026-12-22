@@ -99,6 +99,8 @@
     <string name="device_pairing_qr_timeout">Timed out waiting for the phone. Close and reopen this dialog for a new code.</string>
     <string name="cd_show_qr_pairing">Show pairing QR code</string>
     <string name="device_quick_connect_title">Connect / Add device</string>
+    <string name="device_special_address_hint">Special addresses: *gateway*:5555 (gateway), *netAddress*.1:5555 (subnet)</string>
+    <string name="device_address_resolve_failed">Failed to resolve address (no network or invalid special address)</string>
     <string name="device_status_mirroring">Mirroring</string>
     <string name="device_status_resolution">Resolution</string>
     <string name="device_status_codec">Codec</string>
