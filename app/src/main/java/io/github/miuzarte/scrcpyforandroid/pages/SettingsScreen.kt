@@ -20,6 +20,7 @@ import androidx.compose.material.icons.rounded.FileOpen
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
@@ -27,6 +28,7 @@ import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
 import androidx.core.app.NotificationManagerCompat
 import androidx.core.net.toUri
 import androidx.lifecycle.Lifecycle
@@ -53,6 +55,8 @@ import io.github.miuzarte.scrcpyforandroid.scrcpy.Scrcpy
 import io.github.miuzarte.scrcpyforandroid.services.AppRuntime
 import io.github.miuzarte.scrcpyforandroid.services.AppUpdateChecker
 import io.github.miuzarte.scrcpyforandroid.services.LocalInputService
+import io.github.miuzarte.scrcpyforandroid.services.display.AdbDisplayResolution
+import io.github.miuzarte.scrcpyforandroid.services.display.AdbDisplayResolutionController
 import io.github.miuzarte.scrcpyforandroid.storage.AppSettings
 import io.github.miuzarte.scrcpyforandroid.storage.AppSettings.FullscreenVirtualButtonDock
 import io.github.miuzarte.scrcpyforandroid.storage.Settings
@@ -191,6 +195,41 @@ fun SettingsPage(
                 appSettings.saveBundle(asBundleLatest)
             }
         }
+    }
+
+    // 分辨率/缩放控件不走延迟保存：立即落库并显式传值给控制器，避免控制器读到旧设置
+    val commitResolution: (AppSettings.Bundle, Boolean) -> Unit = { updated, applyDevice ->
+        asBundle = updated
+        val preset = AdbDisplayResolution.Preset.entries
+            .firstOrNull { it.name == updated.autoDisplayResolutionPreset }
+            ?: AdbDisplayResolution.Preset.AUTO
+        val custom = AdbDisplayResolution.parseCustomSize(
+            updated.autoDisplayResolutionCustomWidth.toString(),
+            updated.autoDisplayResolutionCustomHeight.toString(),
+        )
+        val zoom = AdbDisplayResolution.Zoom.fromScale(updated.autoDisplayResolutionZoom)
+        scope.launch {
+            appSettings.saveBundle(updated)
+            if (applyDevice) {
+                val ok = withContext(Dispatchers.IO) {
+                    runCatching {
+                        if (updated.autoDisplayResolution) {
+                            AdbDisplayResolutionController.applySelection(preset, custom, zoom)
+                        } else {
+                            AdbDisplayResolutionController.onAutoResolutionDisabled()
+                        }
+                    }.getOrDefault(false)
+                }
+                if (!ok) AppRuntime.snackbar(R.string.fullscreen_resolution_failed)
+            }
+        }
+    }
+
+    var customWidthInput by rememberSaveable(asBundle.autoDisplayResolutionCustomWidth) {
+        mutableStateOf(asBundle.autoDisplayResolutionCustomWidth.toString())
+    }
+    var customHeightInput by rememberSaveable(asBundle.autoDisplayResolutionCustomHeight) {
+        mutableStateOf(asBundle.autoDisplayResolutionCustomHeight.toString())
     }
 
     val fullscreenVirtualButtonDock = remember(asBundle.fullscreenVirtualButtonDock) {
@@ -589,34 +628,146 @@ fun SettingsPage(
                     title = stringResource(R.string.pref_title_auto_resolution),
                     summary = stringResource(R.string.pref_summary_auto_resolution),
                     checked = asBundle.autoDisplayResolution,
-                    onCheckedChange = { asBundle = asBundle.copy(autoDisplayResolution = it) },
+                    onCheckedChange = { enabled ->
+                        commitResolution(
+                            asBundleLatest.copy(autoDisplayResolution = enabled),
+                            true,
+                        )
+                    },
                 )
                 AnimatedVisibility(asBundle.autoDisplayResolution) {
-                    OverlayDropdownPreference(
-                        title = stringResource(R.string.pref_title_resolution_preset),
-                        summary = run {
-                            val preset = io.github.miuzarte.scrcpyforandroid.services.display.AdbDisplayResolution.Preset
-                                .entries.firstOrNull { it.name == asBundle.autoDisplayResolutionPreset }
-                            preset?.size?.toString() ?: stringResource(R.string.resolution_preset_native)
-                        },
-                        entries = listOf(
-                            DropdownEntry(
-                                items = io.github.miuzarte.scrcpyforandroid.services.display.AdbDisplayResolution.Preset
-                                    .entries.map { preset ->
+                    Column {
+                        val presets = AdbDisplayResolution.Preset.entries
+                        val autoLabel = stringResource(R.string.resolution_preset_auto)
+                        val customLabel = stringResource(R.string.resolution_preset_custom)
+                        val nativeLabel = stringResource(R.string.resolution_preset_native)
+                        val selectedPreset = presets.firstOrNull {
+                            it.name == asBundle.autoDisplayResolutionPreset
+                        } ?: AdbDisplayResolution.Preset.AUTO
+                        val customSummary =
+                            "${asBundle.autoDisplayResolutionCustomWidth}×${asBundle.autoDisplayResolutionCustomHeight}"
+                        val presetLabel: (AdbDisplayResolution.Preset) -> String = { preset ->
+                            when (preset) {
+                                AdbDisplayResolution.Preset.AUTO -> autoLabel
+                                AdbDisplayResolution.Preset.NATIVE -> nativeLabel
+                                AdbDisplayResolution.Preset.CUSTOM -> "$customLabel $customSummary"
+                                else -> preset.size?.toString() ?: nativeLabel
+                            }
+                        }
+                        OverlayDropdownPreference(
+                            title = stringResource(R.string.pref_title_resolution_preset),
+                            summary = presetLabel(selectedPreset),
+                            entries = listOf(
+                                DropdownEntry(
+                                    items = presets.map { preset ->
                                         DropdownItem(
-                                            text = preset.size?.toString()
-                                                ?: stringResource(R.string.resolution_preset_native),
+                                            text = presetLabel(preset),
                                             selected = preset.name == asBundle.autoDisplayResolutionPreset,
                                             onClick = {
-                                                asBundle = asBundle.copy(
+                                                val updated = asBundleLatest.copy(
                                                     autoDisplayResolutionPreset = preset.name,
+                                                )
+                                                // 自定义只展开输入框，确认尺寸后才写设备
+                                                commitResolution(
+                                                    updated,
+                                                    preset != AdbDisplayResolution.Preset.CUSTOM,
                                                 )
                                             },
                                         )
                                     },
+                                ),
                             ),
-                        ),
-                    )
+                        )
+                        if (selectedPreset == AdbDisplayResolution.Preset.CUSTOM) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                modifier = Modifier.padding(horizontal = 12.dp),
+                            ) {
+                                SuperTextField(
+                                    value = customWidthInput,
+                                    onValueChange = {
+                                        customWidthInput = it.filter(Char::isDigit).take(5)
+                                    },
+                                    label = stringResource(R.string.vd_resolution_width),
+                                    useLabelAsPlaceholder = true,
+                                    singleLine = true,
+                                    modifier = Modifier.weight(1f),
+                                )
+                                Text(
+                                    text = "×",
+                                    modifier = Modifier.padding(horizontal = 8.dp),
+                                )
+                                SuperTextField(
+                                    value = customHeightInput,
+                                    onValueChange = {
+                                        customHeightInput = it.filter(Char::isDigit).take(5)
+                                    },
+                                    label = stringResource(R.string.vd_resolution_height),
+                                    useLabelAsPlaceholder = true,
+                                    singleLine = true,
+                                    modifier = Modifier.weight(1f),
+                                )
+                                TextButton(
+                                    text = stringResource(R.string.resolution_custom_confirm),
+                                    onClick = {
+                                        val size = AdbDisplayResolution.parseCustomSize(
+                                            customWidthInput,
+                                            customHeightInput,
+                                        )
+                                        if (size == null) {
+                                            AppRuntime.snackbar(R.string.vd_resolution_invalid)
+                                        } else {
+                                            commitResolution(
+                                                asBundleLatest.copy(
+                                                    autoDisplayResolutionPreset =
+                                                        AdbDisplayResolution.Preset.CUSTOM.name,
+                                                    autoDisplayResolutionCustomWidth = size.width,
+                                                    autoDisplayResolutionCustomHeight = size.height,
+                                                ),
+                                                true,
+                                            )
+                                        }
+                                    },
+                                )
+                            }
+                        }
+                        val zoomLevels = AdbDisplayResolution.Zoom.entries
+                        val currentZoom = AdbDisplayResolution.Zoom.fromScale(
+                            asBundle.autoDisplayResolutionZoom,
+                        )
+                        ArrowSlider(
+                            title = stringResource(R.string.pref_title_resolution_zoom),
+                            summary = stringResource(R.string.pref_summary_resolution_zoom),
+                            value = zoomLevels.indexOf(currentZoom).coerceAtLeast(0).toFloat(),
+                            onValueChange = { index ->
+                                val zoom = zoomLevels[index.roundToInt().coerceIn(0, zoomLevels.lastIndex)]
+                                asBundle = asBundleLatest.copy(autoDisplayResolutionZoom = zoom.scale)
+                            },
+                            valueRange = 0f..6f,
+                            steps = 5,
+                            displayText = String.format(java.util.Locale.US, "%.1f×", currentZoom.scale),
+                            displayFormatter = { index ->
+                                val zoom = zoomLevels[index.roundToInt().coerceIn(0, zoomLevels.lastIndex)]
+                                String.format(java.util.Locale.US, "%.1f×", zoom.scale)
+                            },
+                            inputInitialValue = String.format(java.util.Locale.US, "%.1f", currentZoom.scale),
+                            inputFilter = { it.filter { ch -> ch.isDigit() || ch == '.' } },
+                            inputValueRange = 0.7f..1.3f,
+                            // 拖动过程只选档，松手才提交并写 ADB
+                            onValueChangeFinished = {
+                                commitResolution(asBundleLatest, true)
+                            },
+                            onInputConfirm = { input ->
+                                input.toFloatOrNull()?.let { scale ->
+                                    val zoom = AdbDisplayResolution.Zoom.fromScale(scale)
+                                    commitResolution(
+                                        asBundleLatest.copy(autoDisplayResolutionZoom = zoom.scale),
+                                        true,
+                                    )
+                                }
+                            },
+                        )
+                    }
                 }
                 SwitchPreference(
                     title = stringResource(R.string.pref_title_auto_jump),

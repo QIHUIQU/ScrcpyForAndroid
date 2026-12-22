@@ -11,6 +11,7 @@ import android.util.Log
 import androidx.core.content.ContextCompat
 import io.github.miuzarte.scrcpyforandroid.StreamActivity
 import io.github.miuzarte.scrcpyforandroid.nativecore.NativeAdbService
+import io.github.miuzarte.scrcpyforandroid.services.display.AdbDisplayResolutionController
 import io.github.miuzarte.scrcpyforandroid.services.lockwake.ControlledLockTimer
 import io.github.miuzarte.scrcpyforandroid.services.lockwake.ControlledLockWakeController
 import io.github.miuzarte.scrcpyforandroid.storage.Storage
@@ -56,6 +57,10 @@ object UnlockJumpController {
     /** 轮询跳变判据（JVM-testable）：屏幕从"不可用"变为"可用"（亮屏且无锁屏）才触发。 */
     fun shouldTriggerOnWakeTransition(usable: Boolean, lastUsable: Boolean): Boolean =
         usable && !lastUsable
+
+    /** 解锁重新应用分辨率：必须屏幕已解锁（keyguard 解除）且仍有活跃会话。 */
+    fun shouldReapplyResolutionOnUnlock(keyguardLocked: Boolean, sessionActive: Boolean): Boolean =
+        !keyguardLocked && sessionActive
 
     @Volatile
     private var installed = false
@@ -105,6 +110,37 @@ object UnlockJumpController {
             } finally {
                 releaseControlledLockWakeLock(wakeLock)
             }
+        }
+    }
+
+    /** 控制端进入锁屏/熄屏：立即恢复本应用接管的 wm size/density 基线（与 B1 60s 计时独立）。 */
+    private fun restoreResolutionOnControlLocked(source: String) {
+        pollScope.launch {
+            runCatching { AdbDisplayResolutionController.onControlScreenLocked() }
+                .onSuccess { restored ->
+                    if (restored) Log.i(TAG, "display resolution baseline restored ($source)")
+                }
+                .onFailure { Log.w(TAG, "display resolution lock restore failed ($source)", it) }
+        }
+    }
+
+    /** 控制端解锁且会话仍活跃：重新应用上次接管的分辨率与缩放。 */
+    private fun reapplyResolutionOnControlUnlocked(source: String, keyguardLocked: Boolean) {
+        val sessionActive = AppRuntime.scrcpy?.isStarted() == true
+        if (!shouldReapplyResolutionOnUnlock(keyguardLocked, sessionActive)) {
+            Log.i(
+                TAG,
+                "display resolution reapply skipped ($source keyguardLocked=$keyguardLocked " +
+                    "sessionActive=$sessionActive)",
+            )
+            return
+        }
+        pollScope.launch {
+            runCatching { AdbDisplayResolutionController.onControlScreenUnlocked() }
+                .onSuccess { applied ->
+                    if (applied) Log.i(TAG, "display resolution reapplied ($source)")
+                }
+                .onFailure { Log.w(TAG, "display resolution reapply failed ($source)", it) }
         }
     }
 
@@ -195,20 +231,24 @@ object UnlockJumpController {
                     Intent.ACTION_USER_PRESENT -> {
                         cancelControlledLock("user_present")
                         ControlledLockWakeController.onControlUnlocked("user_present")
+                        reapplyResolutionOnControlUnlocked("user_present", keyguardLocked = false)
                         tryJump(source = "user_present")
                     }
                     Intent.ACTION_SCREEN_ON -> {
                         val keyguardLocked = keyguardManager()?.isKeyguardLocked == true
                         if (keyguardLocked) {
-                            // 亮屏但仍是锁屏（如通知亮屏）不算解锁：保留 60s 计时。
+                            // 亮屏但仍是锁屏（如通知亮屏）不算解锁：保留 60s 计时，也不重应用分辨率。
+                            restoreResolutionOnControlLocked("screen_on_locked")
                             Log.i(TAG, "screen_on: keyguard locked -> keep controlled-lock timer, wait for user_present/poll")
                         } else {
                             cancelControlledLock("screen_on")
                             ControlledLockWakeController.onControlUnlocked("screen_on")
+                            reapplyResolutionOnControlUnlocked("screen_on", keyguardLocked = false)
                             tryJump(source = "screen_on")
                         }
                     }
                     Intent.ACTION_SCREEN_OFF -> {
+                        restoreResolutionOnControlLocked("screen_off")
                         ControlledLockWakeController.resetEpisode("screen_off")
                         armControlledLock("screen_off")
                     }
@@ -287,8 +327,10 @@ object UnlockJumpController {
                 if (shouldTriggerOnWakeTransition(usable, lastUsable)) {
                     cancelControlledLock("poll_wake")
                     ControlledLockWakeController.onControlUnlocked("poll_wake")
+                    reapplyResolutionOnControlUnlocked("poll_wake", keyguardLocked = false)
                     tryJump(source = "poll_wake")
                 } else if (!usable && lastUsable) {
+                    restoreResolutionOnControlLocked("screen_off_poll")
                     ControlledLockWakeController.resetEpisode("screen_off_poll")
                     armControlledLock("screen_off_poll")
                 }

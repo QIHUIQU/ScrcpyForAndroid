@@ -38,6 +38,29 @@ class UnlockJumpControllerTest {
     }
 
     @Test
+    fun resolutionReapplyRequiresUnlockedScreenAndActiveSession() {
+        // Notification wake with keyguard still locked must not re-apply resolution
+        assertFalse(
+            UnlockJumpController.shouldReapplyResolutionOnUnlock(
+                keyguardLocked = true,
+                sessionActive = true,
+            ),
+        )
+        assertFalse(
+            UnlockJumpController.shouldReapplyResolutionOnUnlock(
+                keyguardLocked = false,
+                sessionActive = false,
+            ),
+        )
+        assertTrue(
+            UnlockJumpController.shouldReapplyResolutionOnUnlock(
+                keyguardLocked = false,
+                sessionActive = true,
+            ),
+        )
+    }
+
+    @Test
     fun wakeTransitionMatrix() {
         // 屏幕从"不可用"变为"可用"才触发（轮询兜底）
         assertTrue(UnlockJumpController.shouldTriggerOnWakeTransition(usable = true, lastUsable = false))

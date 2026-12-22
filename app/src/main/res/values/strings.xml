@@ -236,9 +236,14 @@
     <string name="fullscreen_resolution_switched">Resolution: %1$s</string>
     <string name="fullscreen_resolution_failed">Failed to switch resolution</string>
     <string name="pref_title_auto_resolution">Auto resolution</string>
-    <string name="pref_summary_auto_resolution">Apply the chosen wm size preset when a session starts and restore it on exit</string>
+    <string name="pref_summary_auto_resolution">Auto-fit to this screen by default; applies wm size and density during a session, restores on lock/exit</string>
     <string name="pref_title_resolution_preset">Resolution preset</string>
     <string name="resolution_preset_native">Native</string>
+    <string name="resolution_preset_auto">Auto fit</string>
+    <string name="resolution_preset_custom">Custom</string>
+    <string name="resolution_custom_confirm">Apply custom size</string>
+    <string name="pref_title_resolution_zoom">Interface scale</string>
+    <string name="pref_summary_resolution_zoom">Changes the controlled device wm density (0.7×–1.3×); 1.0× restores the original density</string>
     <string name="pref_title_viewport_mode">Display fit</string>
     <string name="viewport_mode_fit">Fit</string>
     <string name="viewport_mode_expand">Stretch</string>
