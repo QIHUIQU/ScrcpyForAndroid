@@ -2,14 +2,12 @@
 
 > 新窗口/新 Agent 读这一份就能开工。规范版本见 `~/.hermes/standards/PROJECT_STANDARD.md`（《长期项目创建规范》v0.3）。本项目四份核心文档：`flow/VISION.md`、`flow/进展.md`（PROGRESS）、`flow/踩坑记录.md`（PITFALLS）、`flow/CURRENT_STATE.md`。
 
-## 0. 当前接手（2026-12-22 · Round21 已装 Paper7，自动适配待真机验证）
+## 0. 当前接手（2026-12-23 · Round21 修正版 0.7.7-r21 已装）
 
-- 当前分支：`feat/round20-filter-20261220`；代码提交 `04a27adc958e88190a55fbd1a4767233ef4d0f75`（合并 `8a5e02f`/`515e052`、修复 `10e01b8`/`04a27ad`）。独立包名 `io.github.qihui.scrcpyforandroid.round20`，与 v16.2 原包共存。
-- 状态：**2026-12-22 10:26 PST 已装 Paper7 `T2327BCZ0030`（设备/主机 MD5 均 `af1354e7…`，启动 pid 15209、FATAL 0）；旧 v16.2 未动；`*gateway*:8888` 已真机解析并连上 V2436A（10.63.240.109:8888），裸 `gateway:8888` 连接失败。** 应用保存的设置中 `auto_display_resolution=true` 但预设仍是 `NATIVE`，所以本次会话日志为 `preset=NATIVE -> noop`，被控端未写入 `wm size`/`wm density`；需切到自动适配后再验证新功能。
-- 产出：`/Users/qifam/Documents/scrcpy-port-artifacts/findings-20261222-round21/`（`ScrcpyForAndroid-Round21-arm64-debug.apk`，SHA256 `2e873dfe632f45767b76572638478585b006d5f816656bfd52f119ec1d7da266`，38,967,091 B；`README.md`/`build-verification.txt`/`install-verification.txt`/`SHA256.txt` 同目录）。
-- 本轮内容：自动适配目标=控制端实际屏幕像素（Paper7 768×1024）+ 四档/自定义分辨率 + 七档 `wm density` 缩放（0.7–1.3）+ 控制端锁屏恢复/解锁重应用（B1 独立）+ 严格易控车机 `*gateway*`/`*netAddress*` 特殊地址。
-- 接手动作：把设置「分辨率预设」切到自动适配 → 启动会话 → 抓 `AdbDisplayResolution` logcat 确认 `target`、`wm size`/`wm density` 回读；按 `findings-20261222-round21/README.md` 继续双机验收（含锁屏/解锁、缩放、自定义、B1 与 Round20 未验项）。
-- 未验证：自动适配/自定义/密度缩放/锁屏联动真机行为；Round20 未验项（滤镜、四模式、只看画面、P0、B1、B3、P1/B4）仍需双机实测。被控端物理基线日志：`2200x2480`，density `520`。
+- 当前分支：`feat/round20-filter-20261220`；代码提交 `72b781f`（连续修正 `c200d14`→`a3cf9a8`→`70df9d1`→`c1c382f`→`a71e74c`→`09aa6c9`→`72b781f`）。独立包名 `io.github.qihui.scrcpyforandroid.round20`，与 v16.2 原包共存。
+- 状态：**0.7.7-r21（versionCode 8）已装 Paper7 `T2327BCZ0030`（2026-12-23 04:06:59；设备 MD5 `0651285a…`＝主机；APK SHA256 `2e246d92…`，38,967,567 B）；旧 v16.2 未动。** 26 套件 173 例全绿。
+- 本轮真机已见：自动适配首连在 server 前应用 `wm size 768x1024` + `wm density 164`（0.9×，基准182dpi），首包 768×1024、无降级、控制端竖屏；停靠栏「停止投屏」按钮点按后 `restore(session_stopped)`；自定义/写物理目标 `override n/a` 的 verify 修复（effective 比较）；B4 循环改为只作用于当前会话不写回默认；旧预设基线清理。
+- 未决/下一步：用户用 0.5×/1.0×/3.0× 目视确认 Vivo launcher 图标/文字实际缩放（0.9× 只比标准小 10%，截图仍呈 7 列 96dp 级桌面布局，可能为 Vivo launcher 大屏布局而非密度未生效）；P0 麦克风、锁屏恢复、B1 60s、Round20 滤镜/画面适配仍未最终真机验收。当前用户保存预设可能为 `NATIVE`/`CUSTOM`（用户自测改过）；改回「自动适配」可验证默认竖屏。
 
 ## 1. 项目用途 / 适用规范 / 永久约束 / 当前范围
 

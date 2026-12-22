@@ -1,12 +1,13 @@
 # 当前回顾（CURRENT_STATE）— ScrcpyForAndroid × EasyControl E-Ink 移植
 
-- 最后更新：2026-12-22 10:30 PST
-- 当前阶段：**Round21 已装 Paper 7（2026-12-22 10:26 PST，装后 MD5 一致、启动冒烟通过）；代码 `feat/round20-filter-20261220` @ `04a27ad…`，独立包名 `io.github.qihui.scrcpyforandroid.round20`；`*gateway*:8888` 真机解析并与 V2436A 建立 ADB 连接成功；因保存预设 `NATIVE`，自动适配/缩放/锁屏尚未真机验证**
+- 最后更新：2026-12-23 04:10 PST
+- 当前阶段：**Round21 修正包 0.7.7-r21（versionCode 8）已装 Paper 7（2026-12-23 04:06:59，设备 MD5 `0651285a…`＝主机；`2e246d92…`，38,967,567 B）；代码分支 `feat/round20-filter-20261220` @ `72b781f`；26 套件 173 例全绿；独立包名 `io.github.qihui.scrcpyforandroid.round20`。**
+- 本轮已真机验证：自动适配首连在 server 前应用（`wm size 768x1024` + `wm density 164` @0.9×、基准182dpi），视频首包 768×1024、无降级；默认竖屏；熄屏缩放短唤醒；停止投屏停靠栏按钮（点按后 `restore(session_stopped)`）；自定义 2480×2200 首包旧物理帧曾被降级（0.7.5 已加 physical stale 参照）；写回物理目标时 `override n/a` 的 verify 已改 effective（0.7.6）。**最后仍待用户目视复验：0.5×/1.0×/3.0× 在 Vivo launcher 上图标/文字的实际缩放**（0.9× 只比标准小 10%，不足以代表 0.5×）。
 - 分支：`feat/round20-filter-20261220`；上一阶段 v16.2 稳定分支为 `feat/eink-port-20261013`（原包 `io.github.miuzarte.scrcpyforandroid` 仍在设备上未动）
-- 主要阻碍：保存的「分辨率预设」仍为 `NATIVE`，需先改「自动适配」；之后验证自动适配/自定义分辨率、七档 `wm density` 缩放、锁屏恢复与 B1 60 秒休眠并发及 Round20 未验项。P0 还依赖被控端 Android 13+、平板录音权限与 microphone 前台服务。
-- 交付实际根：/Users/qifam/Documents/scrcpy-port-artifacts/；Round21 对照 `findings-20261222-round21/README.md`（APK SHA256 `2e873dfe…`、`install-verification.txt`）
-- 接手者先读：`flow/进展.md`（顶部第21轮交接）→ `flow/踩坑记录.md`（顶部 Round20/21 相关）→ `flow/HANDOFF.md` 第 0 节 → 本文件 → `flow/VISION.md`
-- 最容易继续的一项：把设置「分辨率预设」切到自动适配，启动会话并抓 `AdbDisplayResolution` logcat，再按 `findings-20261222-round21/README.md` 双机验收；Round20 构建与证据见 `findings-20261220-round20/`。
+- 主要阻碍：Vivo 折叠屏 launcher 在大逻辑宽度下会使用 96dp 级桌面图标（7 列大图标+桌面布局），可能让 0.5× 的缩小观感不如预期；若用户复验仍不跟随密度，下一步需在 `AdbDisplayResolutionController` 改变策略或确认其 launcher 是否响应（非显示错误）。P0 麦克风、锁屏恢复、B1 60s、Round20 滤镜/画面适配仍未最终真机验收。
+- 交付实际根：/Users/qifam/Documents/scrcpy-port-artifacts/；最终候选 `findings-20261222-round21h/ScrcpyForAndroid-Round21h-arm64-debug.apk`（SHA256 `2e246d92…`）；中间包 round21b–g 勿分发
+- 接手者先读：`flow/进展.md`（顶部第21轮修正版）→ `flow/踩坑记录.md`（顶部 Round20/21 相关）→ `flow/HANDOFF.md` 第 0 节 → 本文件 → `flow/VISION.md`
+- 最容易继续的一项：让用户在已装 0.7.7-r21 上把「分辨率预设」设为自动适配（或 0.5×/1.0×/3.0× 缩放眼观对照），抓 `AdbDisplayResolution` logcat 与截图；Round20 构建与证据见 `findings-20261220-round20/`。
 
 ## 逐项回应愿景
 
