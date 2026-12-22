@@ -253,7 +253,8 @@ object AdbDisplayResolutionController {
         ) {
             throw IllegalStateException("Resolution preset $next could not be verified")
         }
-        Storage.appSettings.updateBundle { it.copy(autoDisplayResolutionPreset = next.name) }
+        // B4 快捷循环只作用于当前会话（自动适配/设置里的默认预设不被改写），
+        // 避免一次切到横屏预设后，下次首次连接默认也跟着变成横屏。
         next.name
     }
 
@@ -564,19 +565,25 @@ object AdbDisplayResolutionController {
             .getOrDefault(Zoom.DEFAULT)
         val densPhys = p.getInt(K_DENS_PHYS, -1)
         val densOvr = p.getInt(K_DENS_OVR, -1)
+        val baselineOverride = if (ovrW > 0 && ovrH > 0) Size(ovrW, ovrH) else null
+        val baselineDensityOverride = if (densOvr > 0) densOvr else null
+        // 旧构建没有 size_managed 字段：当时若安装/杀进程中断，会把上一次会话目标
+        // 误记成基线。两者都有旧覆盖时按遗留污染处理，恢复时归还物理原机状态。
+        val legacyPolluted = !p.contains(K_SIZE_MANAGED) &&
+            baselineOverride != null && baselineDensityOverride != null
         owned = AdbDisplayResolution.Owned(
             phase = phase,
             preset = preset,
             baseline = SizeState(
                 physical = if (physW > 0 && physH > 0) Size(physW, physH) else null,
-                override = if (ovrW > 0 && ovrH > 0) Size(ovrW, ovrH) else null,
+                override = if (legacyPolluted) null else baselineOverride,
             ),
             target = target,
             sizeManaged = sizeManaged,
             zoom = zoom,
             densityBaseline = AdbDisplayResolution.DensityState(
                 physical = if (densPhys > 0) densPhys else null,
-                override = if (densOvr > 0) densOvr else null,
+                override = if (legacyPolluted) null else baselineDensityOverride,
             ),
         )
     }
